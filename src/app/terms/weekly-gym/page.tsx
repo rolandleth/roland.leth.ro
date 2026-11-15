@@ -95,10 +95,11 @@ const sections: LegalSectionEntry[] = [
 					your most recent weeks with sets logged.
 				</p>
 				<p>
-					<strong>Weekly Gym Pro</strong> adds every week in History; more than
-					one plan, and a rotation in which your plans take turns, one per
-					calendar week; the alternate app icons; and the themes other than
-					Original. Weekly Gym Pro is available two ways:
+					<strong>Weekly Gym Pro</strong> adds every week in History, with each
+					exercise&apos;s all-time best set and the Muscles averages over 12, 26
+					or 52 weeks; more than one plan, and a rotation in which your plans
+					take turns, one per calendar week; the alternate app icons; and the
+					themes other than Original. Weekly Gym Pro is available two ways:
 				</p>
 				<ul className="list-disc space-y-2 pl-5">
 					<li>

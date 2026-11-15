@@ -91,6 +91,100 @@ describe("Weekly Gym privacy page", () => {
 		)
 	})
 
+	// With watchOS 26 an Apple Watch shows the iPhone's controls. There is no
+	// Weekly Gym app on the watch, so the page says which device runs the control
+	// and saves the set.
+	it("says a control on Apple Watch runs on the iPhone, with no app on the watch", () => {
+		const { container } = render(<WeeklyGymPrivacyPage />)
+		const text = (container.textContent ?? "").replace(/\s+/g, " ")
+
+		expect(text).toContain(
+			"With watchOS 26 or later, an Apple Watch paired with your iPhone can show these controls in its Control Center too."
+		)
+		expect(text).toContain("Weekly Gym has no app on the watch")
+		expect(text).toContain(
+			"a control you use there runs on your iPhone, which saves the set."
+		)
+	})
+
+	// Export logged sets writes a file the reader sends somewhere themselves, so
+	// the page says what is in it, where it goes and how long the app keeps its
+	// copy. Permissions used to end on "it has no export feature".
+	it("says what the export writes, where the file goes and how long the app keeps it", () => {
+		const { container } = render(<WeeklyGymPrivacyPage />)
+		const text = (container.textContent ?? "").replace(/\s+/g, " ")
+
+		expect(text).not.toMatch(/no export/)
+		expect(text).toContain("your location, your contacts or your camera.")
+		expect(text).toContain(
+			"writes every set you've logged to one CSV file on your device"
+		)
+		expect(text).toContain(
+			"the set's day, weight, reps and seconds, with its exercise's name, its type and the ID Weekly Gym uses for it"
+		)
+		expect(text).toContain(
+			"The file goes only where you choose to send it, and we never receive it."
+		)
+		expect(text).toContain(
+			"keeps the file in its temporary storage until your next export or shared plan replaces it or iOS clears that storage"
+		)
+	})
+
+	// A note is one row per exercise in the synced store, and a cleared note
+	// keeps an empty row (`ExerciseNote`), so the page names the notes among what
+	// syncs and says what clearing one leaves.
+	it("says what it stores for notes, and what clearing one keeps", () => {
+		const { container } = render(<WeeklyGymPrivacyPage />)
+		const text = (container.textContent ?? "").replace(/\s+/g, " ")
+
+		expect(text).toContain("and the notes you write on exercises, one per exercise")
+		expect(text).toContain(
+			"When you clear a note, its text is removed, but an empty entry for the exercise stays"
+		)
+	})
+
+	// A plan file (`PlanFile`) holds no weights, notes, logged sets, rotation or
+	// week start, goes only where the reader sends it, and shares the export's
+	// temporary folder. A file handed over by Mail, Messages or AirDrop leaves a
+	// copy in the app's inbox that the app removes once it has read the file.
+	it("says what a shared plan holds, where it goes, and what opening one touches", () => {
+		const { container } = render(<WeeklyGymPrivacyPage />)
+		const text = (container.textContent ?? "").replace(/\s+/g, " ")
+
+		expect(text).toContain("Sharing and opening a plan")
+		expect(text).toContain("It holds no weights, notes, logged sets, rotation or week start.")
+		expect(text).toContain(
+			"The file goes only where you choose to send it, and we never receive it."
+		)
+		expect(text).toContain("the app removes that copy once it has read the file")
+		expect(text).toContain(
+			"A file you open in place, from Files for example, is left as it is."
+		)
+	})
+
+	// The rating prompt is Apple's. The app's note of its last ask (the version
+	// and the time) lives in the device's defaults and never syncs, and a rating
+	// goes to Apple; the prompt is also one more thing Apple sends on the app's
+	// behalf, so the sentence on network requests names it.
+	it("says what the rating prompt keeps on the device, and where a rating goes", () => {
+		const { container } = render(<WeeklyGymPrivacyPage />)
+		const text = (container.textContent ?? "").replace(/\s+/g, " ")
+
+		expect(text).toContain("through Apple's own rating prompt")
+		expect(text).toContain(
+			"the app keeps a note on your device of the version that last asked, and when"
+		)
+		expect(text).toContain(
+			"The note doesn't sync, and nothing about it reaches us."
+		)
+		expect(text).toContain(
+			"goes to Apple and is governed by Apple's Privacy Policy."
+		)
+		expect(text).toContain(
+			"the rating prompt, and the App Store purchases and checks for Weekly Gym Pro, all handled by Apple"
+		)
+	})
+
 	// Same rule as the terms: Weekly Gym Pro is named in full, and prices live in
 	// the app, where the App Store shows them before a purchase.
 	it("names Weekly Gym Pro in full and states no price", () => {

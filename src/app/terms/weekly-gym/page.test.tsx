@@ -85,6 +85,15 @@ describe("Weekly Gym terms page", () => {
 				"more than one plan, and a rotation in which your plans take turns, one per calendar week",
 			],
 		},
+		// An exercise's best set of every week and the Muscles ranges of 12, 26
+		// and 52 weeks are part of "every week in History". "All-time", since the
+		// free app shows a best set too, of the weeks free History shows.
+		{
+			topic: "the best set and the longer Muscles averages in Weekly Gym Pro",
+			phrases: [
+				"adds every week in History, with each exercise's all-time best set and the Muscles averages over 12, 26 or 52 weeks",
+			],
+		},
 		// A lapse hides plans, never deletes them, and keeps the plan the user is
 		// on (the Weekly Gym Pro brief's rule 9); renewing brings them back.
 		{

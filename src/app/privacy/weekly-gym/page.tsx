@@ -38,8 +38,9 @@ const sections: LegalSectionEntry[] = [
 					to another plan during the week, with that plan&apos;s name and the
 					day it started, and the moves, swaps and day names you change in that
 					week; the sets you log, with their exercise, values, day and time; the
-					exercises you create, the ones you hide from the library included; and
-					any changes you make to an exercise&apos;s muscles) is stored on your
+					exercises you create, the ones you hide from the library included;
+					any changes you make to an exercise&apos;s muscles; and the notes you
+						write on exercises, one per exercise) is stored on your
 					device, and so are your settings, such as units and theme. If
 					you&apos;re signed in to iCloud and iCloud is on for Weekly Gym, all
 					of it also syncs through your own iCloud account and is stored there,
@@ -53,6 +54,11 @@ const sections: LegalSectionEntry[] = [
 					and the date you deleted it, so that a device that still has the plan
 					can&apos;t sync it back. Past weeks keep their copy of the plan and
 					its name.
+					</p>
+					<p>
+						When you clear a note, its text is removed, but an empty entry for the
+						exercise stays, so that an older copy of the note on another device
+						can&apos;t sync back.
 				</p>
 				<p>
 					Weekly Gym has no sync switch of its own: it follows each
@@ -66,9 +72,9 @@ const sections: LegalSectionEntry[] = [
 				<p>
 					Weekly Gym contains no analytics, telemetry, advertising or
 					third-party tracking. There&apos;s no server of ours behind it. Apart
-					from iCloud sync and the App Store purchases and checks for Weekly Gym
-					Pro, both handled by Apple, the app makes no network requests of its
-					own. We never receive your data.
+					from iCloud sync, the rating prompt, and the App Store purchases and
+					checks for Weekly Gym Pro, all handled by Apple, the app makes no
+					network requests of its own. We never receive your data.
 				</p>
 				<p>
 					If you back up your device, your Weekly Gym data may be included in
@@ -87,7 +93,11 @@ const sections: LegalSectionEntry[] = [
 					its controls, in Control Center and, on iPhone, on the Lock Screen and
 					the Action button, read your data on your device. A set you log from
 					one of them is saved there, like one you log in the app, and reaches
-					your other devices once you next open Weekly Gym on that device.
+					your other devices once you next open Weekly Gym on that device. With
+					watchOS 26 or later, an Apple Watch paired with your iPhone can show
+					these controls in its Control Center too. Weekly Gym has no app on the
+					watch: a control you use there runs on your iPhone, which saves the
+					set.
 				</p>
 				<p>
 					Siri and, on iPhone, the Action button run Weekly Gym&apos;s shortcuts
@@ -109,9 +119,51 @@ const sections: LegalSectionEntry[] = [
 		content: (
 			<p>
 				Weekly Gym doesn&apos;t ask for access to Apple Health, notifications,
-				your location, your contacts or your camera, and it has no export
-				feature.
+				your location, your contacts or your camera.
 			</p>
+		),
+	},
+	{
+		title: "Exporting your logged sets",
+		content: (
+			<p>
+				Export logged sets, in Settings, writes every set you&apos;ve logged to
+				one CSV file on your device, one row per set: the set&apos;s day,
+				weight, reps and seconds, with its exercise&apos;s name, its type and
+				the ID Weekly Gym uses for it. It then opens the share sheet. The file
+				goes only where you choose to send it, and we never receive it. The app
+				keeps the file in its temporary storage until your next export or shared plan replaces
+				it or iOS clears that storage.
+			</p>
+		),
+	},
+	{
+		title: "Sharing and opening a plan",
+		content: (
+			<>
+				<p>
+					Share plan…, in the Plan tab and in the list of plans, writes a plan to
+					a file on your device and opens the share sheet. The file holds the
+					plan&apos;s name, its days and their names, and each exercise with its
+					name, sets, reps or seconds and superset, plus the name, type and
+					muscles of the exercises you created that the plan uses. It holds no
+					weights, notes, logged sets, rotation or week start. The file goes
+					only where you choose to send it, and we never receive it. The app
+					keeps it in its temporary storage, with the file an export writes,
+					until your next export or shared plan replaces it or iOS clears that
+					storage.
+				</p>
+				<p>
+					Open a plan file…, From a file… in New plan, and opening a plan file
+					from another app read the file on your device and show what&apos;s in
+					it; nothing changes until you choose. When Mail, Messages or AirDrop
+					hands Weekly Gym a file, iOS keeps its own copy in the app&apos;s
+					storage, and the app removes that copy once it has read the file. A
+					file you open in place, from Files for example, is left as it is. A
+					plan you add or use from a file is stored, and synced, like any other
+					plan.
+				</p>
+			</>
 		),
 	},
 	{
@@ -137,6 +189,20 @@ const sections: LegalSectionEntry[] = [
 					asks the App Store for itself, and nothing about it reaches us.
 				</p>
 			</>
+		),
+	},
+	{
+		title: "Ratings and reviews",
+		content: (
+			<p>
+				Weekly Gym may ask you to rate it, through Apple&apos;s own rating
+				prompt. So that it doesn&apos;t ask too often, the app keeps a note on
+				your device of the version that last asked, and when. The note
+				doesn&apos;t sync, and nothing about it reaches us. Rate on the App
+				Store, in Settings, opens Weekly Gym&apos;s page in the App Store. A
+				rating or a review you give, there or in the prompt, goes to Apple and
+				is governed by <AppleLegalLink />.
+			</p>
 		),
 	},
 	{
