@@ -40,9 +40,10 @@ const sections: LegalSectionEntry[] = [
 					and keeps it in iCloud, and it comes back when you turn iCloud on
 					again. This sync is handled by Apple and governed by{" "}
 					<AppleLegalLink />. We have no access to this data, and it only leaves
-					your device through Apple&apos;s iCloud sync, through Siri and
-					Shortcuts as described below, in a device backup, or in a file you
-					export yourself. Your settings don&apos;t sync.
+					your device through Apple&apos;s iCloud sync, to Digest on your paired
+					Apple Watch and through Siri and Shortcuts, as described below, in a
+					device backup, or in a file you export yourself. Your settings
+					don&apos;t sync.
 				</p>
 				<p>
 					Digest contains no analytics, telemetry, advertising or third-party
@@ -78,6 +79,21 @@ const sections: LegalSectionEntry[] = [
 				template&apos;s name or a stool&apos;s type. So you can say a
 				template&apos;s name to Siri or pick it in Shortcuts, Digest gives iOS
 				the names of your templates.
+			</p>
+		),
+	},
+	{
+		title: "Apple Watch",
+		content: (
+			<p>
+				If you use Digest on Apple Watch, Digest on your iPhone sends the watch
+				what it needs to show and to log: your recent foods and your templates,
+				with their names, their colors and your names for those colors; while
+				the fasting timer is on, the time of your last meal and your fasting
+				target; and settings such as whether stool logging is on. The watch
+				keeps the latest of these to show them. What you log on the watch, a
+				meal or a stool, is sent to Digest on your iPhone, which saves it in
+				your journal. None of this reaches us.
 			</p>
 		),
 	},

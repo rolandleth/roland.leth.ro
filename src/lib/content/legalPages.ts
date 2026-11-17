@@ -14,7 +14,7 @@ export const LEGAL_PAGE_LAST_UPDATED = {
 	"/privacy/continuum": "2026-05-30",
 	"/privacy/continuum/dpia": "2026-06-08",
 	"/privacy/continuum/responsible-use": "2026-06-10",
-	"/privacy/digest": "2026-10-28",
+	"/privacy/digest": "2026-11-17",
 	"/privacy/reckon": "2026-10-28",
 	"/privacy/weekly-gym": "2026-11-15",
 	"/terms/continuum": "2026-10-29",
