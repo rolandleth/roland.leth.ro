@@ -25,8 +25,9 @@ const sections: LegalSectionEntry[] = [
 					We do not collect any personally identifiable information: no name,
 					address, phone number or email address. Weekly Gym has no account and
 					no sign-up. What you create in Weekly Gym is stored on your device
-					and, while iCloud is on for Weekly Gym, in your own iCloud account, as
-					described below.
+					and, while iCloud is on for Weekly Gym, in your own iCloud account; if
+					you use Weekly Gym on Apple Watch, part of it is also kept on the
+					watch. All of this is described below.
 				</p>
 				<p>
 					What you enter in Weekly Gym (your plans, each with its name,
@@ -72,8 +73,9 @@ const sections: LegalSectionEntry[] = [
 				<p>
 					Weekly Gym contains no analytics, telemetry, advertising or
 					third-party tracking. There&apos;s no server of ours behind it. Apart
-					from iCloud sync, the rating prompt, and the App Store purchases and
-					checks for Weekly Gym Pro, all handled by Apple, the app makes no
+					from iCloud sync, what Weekly Gym on your iPhone and on your Apple
+					Watch send each other, the rating prompt, and the App Store purchases
+					and checks for Weekly Gym Pro, all handled by Apple, the app makes no
 					network requests of its own. We never receive your data.
 				</p>
 				<p>
@@ -94,10 +96,11 @@ const sections: LegalSectionEntry[] = [
 					the Action button, read your data on your device. A set you log from
 					one of them is saved there, like one you log in the app, and reaches
 					your other devices once you next open Weekly Gym on that device. With
-					watchOS 26 or later, an Apple Watch paired with your iPhone can show
-					these controls in its Control Center too. Weekly Gym has no app on the
-					watch: a control you use there runs on your iPhone, which saves the
-					set.
+					Weekly Gym on your Apple Watch, the controls and complications there
+					are the watch app&apos;s own, described under Apple Watch below.
+					Without it, watchOS 26 or later can show your iPhone&apos;s controls in
+					the watch&apos;s Control Center, and a control you use there runs on
+					your iPhone, which saves the set.
 				</p>
 				<p>
 					Siri and, on iPhone, the Action button run Weekly Gym&apos;s shortcuts
@@ -109,7 +112,44 @@ const sections: LegalSectionEntry[] = [
 					week&apos;s exercises and of the ones you logged recently, each with
 					its main muscles. When Weekly Gym logs a set for Siri, it gives Siri
 					the reply to show and say: the exercise, which set it was and its
-					values.
+					values. If you use Weekly Gym on Apple Watch, the watch gets the same
+					names from your iPhone, without their muscles, and gives them to
+					watchOS, so you can say them to Siri on the watch or pick one for Log
+					a Set there; when it logs a set for Siri, it gives Siri the same
+					reply.
+				</p>
+			</>
+		),
+	},
+	{
+		title: "Apple Watch",
+		content: (
+			<>
+				<p>
+					If you use Weekly Gym on Apple Watch, Weekly Gym on your iPhone sends
+					the watch what it needs to show your week and to log it: this
+					week&apos;s and next week&apos;s planned exercises, as your weeks have
+					them, with their names and types (the exercises you created
+					included), days, planned sets, values and supersets; this week&apos;s
+					logged sets, with their exercise, values, day and time; the exercises
+					you logged recently, whose names Siri and Log a Set use on the watch;
+					the values of the last set you logged of each of these exercises; the
+					day your weeks start on; five settings: the weight unit, the Weight
+					step, One tap logs, In a superset a tap logs, and Haptics; and whether
+					it has saved what the watch sent. The watch gets no plan names, day
+					names, notes, muscles or earlier weeks. It keeps the latest of what it
+					gets to show it, along with what you&apos;ve logged or changed there
+					until your iPhone has it, your last log, so that you can undo it, and a
+					message it has yet to show you, such as one about a log your iPhone
+					couldn&apos;t save.
+				</p>
+				<p>
+					What you log, change or remove on the watch, with its time, goes to
+					Weekly Gym on your iPhone, which saves it and syncs it like any set you
+					log there. The watch&apos;s controls and complications read what the
+					watch keeps, and a set you log with them goes to your iPhone the same
+					way. Apple carries what your iPhone and your watch send each other, and
+					none of it reaches us.
 				</p>
 			</>
 		),

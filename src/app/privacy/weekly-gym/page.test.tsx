@@ -91,20 +91,23 @@ describe("Weekly Gym privacy page", () => {
 		)
 	})
 
-	// With watchOS 26 an Apple Watch shows the iPhone's controls. There is no
-	// Weekly Gym app on the watch, so the page says which device runs the control
-	// and saves the set.
-	it("says a control on Apple Watch runs on the iPhone, with no app on the watch", () => {
+	// The watch app (2026-12) gets this week and next from the iPhone and sends
+	// back what is logged there, which the iPhone saves; Apple carries both ways,
+	// so the page never says "directly". Without the watch app, watchOS 26 still
+	// shows the iPhone's controls, which run on the iPhone.
+	it("says what the iPhone sends the watch, where a watch log goes, and never 'directly'", () => {
 		const { container } = render(<WeeklyGymPrivacyPage />)
 		const text = (container.textContent ?? "").replace(/\s+/g, " ")
 
+		expect(text).not.toContain("Weekly Gym has no app on the watch")
+		expect(text).toContain("this week's and next week's planned exercises")
+		expect(text).toContain("the values of the last set you logged of each of these exercises")
 		expect(text).toContain(
-			"With watchOS 26 or later, an Apple Watch paired with your iPhone can show these controls in its Control Center too."
+			"goes to Weekly Gym on your iPhone, which saves it and syncs it like any set you log there."
 		)
-		expect(text).toContain("Weekly Gym has no app on the watch")
-		expect(text).toContain(
-			"a control you use there runs on your iPhone, which saves the set."
-		)
+		expect(text).toContain("Apple carries what your iPhone and your watch send each other, and none of it reaches us.")
+		expect(text).toContain("a control you use there runs on your iPhone, which saves the set.")
+		expect(text).not.toMatch(/directly|device to device/)
 	})
 
 	// Export logged sets writes a file the reader sends somewhere themselves, so
