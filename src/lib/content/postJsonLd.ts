@@ -5,6 +5,7 @@
 
 import { jsonLdImageUrl, personFor } from "@/lib/content/jsonLd"
 import { postDatetimeToISO } from "@/lib/utils/format"
+import { postPath } from "@/lib/utils/pagination"
 import type { PostDetail } from "@/lib/db/posts"
 
 /**
@@ -20,7 +21,7 @@ export function buildBlogPostingJsonLd(
 	post: PostDetail,
 	base: string
 ): Record<string, unknown> {
-	const url = `${base}/blog/${post.section}/${post.slug}`
+	const url = `${base}${postPath(post)}`
 	const datePublished = postDatetimeToISO(post.datetime)
 	const person = personFor(base)
 

@@ -23,6 +23,7 @@ import { createBoundedWrapperCache } from "@/lib/db/boundedCache"
 import {
 	detailRevalidationProfile,
 	wrapNullableDetail,
+	type CachedDate,
 } from "@/lib/db/cacheMiss"
 import { prisma } from "@/lib/db/db"
 import { blankToNull } from "@/lib/utils/format"
@@ -122,8 +123,8 @@ export interface ProjectDetail {
 	palette: ProjectPalette | null
 	date: string | null
 	sortOrder: number
-	createdAt: Date
-	updatedAt: Date
+	createdAt: CachedDate
+	updatedAt: CachedDate
 	sections: {
 		id: number
 		projectId: number
@@ -462,29 +463,6 @@ export const getAllProjectSlugs = unstable_cache(
 	["all-project-slugs"],
 	{ tags: [PROJECTS_TAG] }
 )
-
-/**
- * Returns all projects ordered by sortOrder ascending then name, discontinued
- * ones last (`discontinuedLast`, as in the gallery).
- */
-export async function getAllProjects(): Promise<ProjectListItem[]> {
-	return discontinuedLast(
-		await prisma.project.findMany({
-			select: {
-				id: true,
-				name: true,
-				slug: true,
-				bucket: true,
-				platformTags: true,
-				prominence: true,
-				status: true,
-				sortOrder: true,
-				icon: true,
-			},
-			orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-		})
-	)
-}
 
 // `toSectionCreate` / `toLinkCreate` live in the Next-free `projectMappers`
 // module so the import script can reuse them; re-exported here to keep the

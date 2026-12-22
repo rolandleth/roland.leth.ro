@@ -4,6 +4,7 @@ import { allGuides, getGuidesOverview } from "@/lib/db/guides"
 import { getAllPublishedPostSlugs } from "@/lib/db/posts"
 import { getAllProjectSlugs } from "@/lib/db/projects"
 import { SECTIONS } from "@/lib/db/sections"
+import { postPath } from "@/lib/utils/pagination"
 import type { MetadataRoute } from "next"
 
 // The sitemap is prerendered, and `getAllPublishedPostSlugs` / the guide
@@ -77,7 +78,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 	])
 
 	const postRoutes: MetadataRoute.Sitemap = posts.map((post) => ({
-		url: url(base, `/blog/${post.section}/${post.slug}`),
+		url: url(base, postPath(post)),
 		lastModified: post.updatedAt,
 		changeFrequency: "never",
 		priority: 0.6,

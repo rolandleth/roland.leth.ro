@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { BULK_MAX_FILES } from "@/lib/api/schemas"
+import { BULK_MAX_FILES } from "@/lib/api/limits"
 import {
 	mockFetchError,
 	mockFetchOk,

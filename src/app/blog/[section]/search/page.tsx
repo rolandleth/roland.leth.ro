@@ -7,6 +7,7 @@ import { buildPageMetadata } from "@/lib/content/metadata"
 import { SEARCH_RESULT_LIMIT, searchPosts } from "@/lib/db/posts"
 import { capitalizeSection, isValidSection } from "@/lib/db/sections"
 import { formatDate } from "@/lib/utils/format"
+import { postPath } from "@/lib/utils/pagination"
 import {
 	MIN_SEARCH_QUERY_LENGTH,
 	normalizeSearchQuery,
@@ -96,10 +97,7 @@ export default async function SearchPage({ params, searchParams }: Props) {
 						<ul className="divide-border divide-y">
 							{results.posts.map((post) => (
 								<li key={post.slug} className="py-4">
-									<Link
-										href={`/blog/${post.section}/${post.slug}`}
-										className="group block"
-									>
+									<Link href={postPath(post)} className="group block">
 										<h2 className="font-medium text-pretty transition-colors duration-300 group-hover:text-(--color-accent)">
 											{post.title}
 										</h2>

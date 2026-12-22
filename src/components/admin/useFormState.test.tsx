@@ -1,5 +1,5 @@
 import { act, renderHook } from "@testing-library/react"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import { useFormState } from "./useFormState"
 
 type Form = { name: string; tags: string[] }
@@ -103,8 +103,8 @@ describe("useFormState", () => {
 	})
 
 	it("keeps the first render's values as the baseline", () => {
-		// Forms rebuild their initial object every render, with fresh random
-		// keys in ProjectForm; a later argument must not move the baseline.
+		// Most forms rebuild their initial object every render; a later argument
+		// must not move the baseline.
 		const { result, rerender } = renderHook(
 			({ initial }) => useFormState(initial),
 			{ initialProps: { initial: INITIAL } }
@@ -112,6 +112,20 @@ describe("useFormState", () => {
 
 		rerender({ initial: { name: "Other", tags: ["z"] } })
 
+		expect(result.current.isDirty).toBe(false)
+	})
+
+	it("builds the initial values once from a function, and starts clean", () => {
+		// ProjectForm gives its list rows random keys. Built twice, the state and
+		// the baseline would differ before any edit.
+		const build = vi.fn(() => ({ key: crypto.randomUUID() }))
+		const { result, rerender } = renderHook(() => useFormState(build))
+		const { key } = result.current.state
+
+		rerender()
+
+		expect(build).toHaveBeenCalledTimes(1)
+		expect(result.current.state.key).toBe(key)
 		expect(result.current.isDirty).toBe(false)
 	})
 

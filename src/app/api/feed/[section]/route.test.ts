@@ -2,7 +2,7 @@ import { unstable_cache } from "next/cache"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { markdownToHtml } from "@/lib/content/markdown"
 import { prisma } from "@/lib/db/db"
-import { dynamic, generateStaticParams, GET } from "./route"
+import { dynamic, dynamicParams, generateStaticParams, GET } from "./route"
 import * as feedRoute from "./route"
 
 // Spy variant so we can assert on the cache keys and tags wired to each
@@ -236,6 +236,10 @@ describe("GET /api/feed/:section", () => {
 			{ section: "tech" },
 			{ section: "life" },
 		])
+	})
+
+	it("turns dynamicParams off, so an unknown section runs no function", () => {
+		expect(dynamicParams).toBe(false)
 	})
 
 	it("uses getSiteUrl() rather than request.url for the canonical origin", async () => {

@@ -38,7 +38,7 @@ import {
 	PRODUCT_PAGE_TEXT_KEYS,
 	PRODUCT_PAGE_TEXT_LIMITS,
 	type ProductPageTextKey,
-} from "@/lib/api/schemas"
+} from "@/lib/api/limits"
 import { collapseWhitespace } from "@/lib/content/descriptionRules"
 import { followTitleSlug } from "@/lib/utils/format"
 import { isPlacementOverridden } from "@/lib/utils/projectsGallery"
@@ -221,6 +221,45 @@ interface FormState {
 	faqs: FaqItem[]
 }
 
+function initialFormState(initialData: InitialData | undefined): FormState {
+	return {
+		name: initialData?.name ?? "",
+		slug: initialData?.slug ?? "",
+		bucket: initialData?.bucket ?? null,
+		platformTags: initialData?.platformTags ?? [],
+		role: initialData?.role ?? "",
+		date: initialData?.date ?? "",
+		sortOrder: initialData?.sortOrder ?? null,
+		accentColor: initialData?.accentColor ?? "",
+		summary: initialData?.summary ?? "",
+		icon: initialData?.icon ?? "",
+		cardImage: initialData?.cardImage ?? "",
+		ogImage: initialData?.ogImage ?? "",
+		heroImage: initialData?.heroImage ?? "",
+		prominence: initialData?.prominence ?? ProjectProminence.low,
+		pageLayout: initialData?.pageLayout ?? ProjectPageLayout.portfolio,
+		status: initialData?.status ?? ProjectStatus.live,
+		isOwnApp: initialData?.isOwnApp ?? false,
+		productPage: mapProductPageFields((key) => initialData?.[key] ?? ""),
+		sections: (initialData?.sections ?? []).map((section) => ({
+			...section,
+			_key: crypto.randomUUID(),
+			images: section.images.map((image) => ({
+				...image,
+				_key: crypto.randomUUID(),
+			})),
+		})),
+		links: (initialData?.links ?? []).map((link) => ({
+			...link,
+			_key: crypto.randomUUID(),
+		})),
+		faqs: (initialData?.faqs ?? []).map((faq) => ({
+			...faq,
+			_key: crypto.randomUUID(),
+		})),
+	}
+}
+
 export default function ProjectForm({ initialData }: Props) {
 	const isEditing = initialData != null
 	const { save, remove, isSubmitting, hasSucceeded, error } =
@@ -249,42 +288,7 @@ export default function ProjectForm({ initialData }: Props) {
 	// latest list: an image upload that finishes after other edits would
 	// otherwise put back the sections as they were when the file was picked.
 	const { state, setField, updateField, setState, isDirty } =
-		useFormState<FormState>({
-			name: initialData?.name ?? "",
-			slug: initialData?.slug ?? "",
-			bucket: initialData?.bucket ?? null,
-			platformTags: initialData?.platformTags ?? [],
-			role: initialData?.role ?? "",
-			date: initialData?.date ?? "",
-			sortOrder: initialData?.sortOrder ?? null,
-			accentColor: initialData?.accentColor ?? "",
-			summary: initialData?.summary ?? "",
-			icon: initialData?.icon ?? "",
-			cardImage: initialData?.cardImage ?? "",
-			ogImage: initialData?.ogImage ?? "",
-			heroImage: initialData?.heroImage ?? "",
-			prominence: initialData?.prominence ?? ProjectProminence.low,
-			pageLayout: initialData?.pageLayout ?? ProjectPageLayout.portfolio,
-			status: initialData?.status ?? ProjectStatus.live,
-			isOwnApp: initialData?.isOwnApp ?? false,
-			productPage: mapProductPageFields((key) => initialData?.[key] ?? ""),
-			sections: (initialData?.sections ?? []).map((section) => ({
-				...section,
-				_key: crypto.randomUUID(),
-				images: section.images.map((image) => ({
-					...image,
-					_key: crypto.randomUUID(),
-				})),
-			})),
-			links: (initialData?.links ?? []).map((link) => ({
-				...link,
-				_key: crypto.randomUUID(),
-			})),
-			faqs: (initialData?.faqs ?? []).map((faq) => ({
-				...faq,
-				_key: crypto.randomUUID(),
-			})),
-		})
+		useFormState<FormState>(() => initialFormState(initialData))
 
 	// Tracks the literal text in the sortOrder input so the user sees what
 	// they typed during edits (including transient invalid states like `""`

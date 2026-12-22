@@ -13,7 +13,7 @@ import {
 	ProjectSectionKind,
 	ProjectSectionLayout,
 } from "@/generated/prisma/enums"
-import { IMAGE_TEXT_MAX_CHARS } from "@/lib/api/schemas"
+import { IMAGE_TEXT_MAX_CHARS } from "@/lib/api/limits"
 
 export interface SectionImage {
 	_key: string

@@ -3,13 +3,15 @@ import {
 	quotedFrontmatterLine,
 } from "@/lib/import/frontmatter"
 import { formatDate, postDatetimeToISO } from "@/lib/utils/format"
+import { postPath } from "@/lib/utils/pagination"
 import type { PostDetail, PostRef, ScheduledPost } from "@/lib/db/posts"
+import type { Section } from "@/lib/db/sections"
 
 /** The fields both the live export and the scheduled stub describe themselves with. */
 interface MarkdownPostIdentity {
 	title: string
 	slug: string
-	section: string
+	section: Section
 	datetime: string
 }
 
@@ -32,7 +34,7 @@ function postFrontmatterLines(
 		// Omit the line entirely rather than emit `date: undefined` when a legacy
 		// row's `datetime` doesn't parse — `postDatetimeToISO` returns undefined there.
 		...(publishedIso ? [`date: ${publishedIso}`] : []),
-		`canonical: ${base}/blog/${post.section}/${post.slug}`,
+		`canonical: ${base}${postPath(post)}`,
 	]
 }
 

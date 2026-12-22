@@ -1,4 +1,6 @@
-// Next-free guide helpers. Lives outside `guides.ts` for the same reason
+import type { CachedDate } from "@/lib/db/cacheMiss"
+
+// Next-free guide helpers (the import above is a type, so nothing loads). Lives outside `guides.ts` for the same reason
 // `projectMappers.ts` lives outside `projects.ts`: that module imports
 // `next/cache`, which the import script can't pull in. Everything here is pure,
 // so the admin write routes and `scripts/import-guides.ts` share one set of
@@ -45,13 +47,14 @@ export function resolvePublishedAt(
  * it as scheduled would silently hide a page that's supposed to be up, which is
  * the one failure this whole mechanism exists to avoid.
  */
-export function isScheduledGuide(publishedAt: Date | null, now: Date): boolean {
+export function isScheduledGuide(
+	publishedAt: CachedDate | null,
+	now: Date
+): boolean {
 	if (publishedAt == null) {
 		return false
 	}
 
-	// `unstable_cache` round-trips through JSON, so this can arrive as an ISO
-	// string despite the type. `new Date` on a Date is a harmless clone.
 	return new Date(publishedAt).getTime() > now.getTime()
 }
 
@@ -64,7 +67,7 @@ export function isScheduledGuide(publishedAt: Date | null, now: Date): boolean {
  * guides onto a public surface. `now` is captured once here for the same reason
  * `isScheduledGuide` requires it: no list may have rows disagreeing about it.
  */
-export function liveGuides<T extends { publishedAt: Date | null }>(
+export function liveGuides<T extends { publishedAt: CachedDate | null }>(
 	guides: readonly T[],
 	now: Date = new Date()
 ): T[] {

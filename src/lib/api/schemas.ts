@@ -9,6 +9,12 @@ import {
 	ProjectStatus,
 } from "@/generated/prisma/enums"
 import {
+	BULK_MAX_FILES,
+	IMAGE_TEXT_MAX_CHARS,
+	PRODUCT_PAGE_TEXT_LIMITS,
+	type ProductPageTextKey,
+} from "@/lib/api/limits"
+import {
 	collapseWhitespace,
 	DESCRIPTION_MAX_CHARS,
 } from "@/lib/content/descriptionRules"
@@ -159,10 +165,8 @@ export const postFileSchema = z.object(postFields)
 // A file's content has no limit here: one empty or oversized file would fail the
 // whole batch with an error that names it by index. `validatePostFile` applies
 // the body limits per file and skips the bad one by name. Vercel's 4.5 MB body
-// limit bounds the request, and the 50-file cap keeps the pre-query for slug
-// collisions small. Exported so the client form can render "first N of M"
-// without duplicating the constant and drifting from the server cap.
-export const BULK_MAX_FILES = 50
+// limit bounds the request, and `BULK_MAX_FILES` keeps the pre-query for slug
+// collisions small.
 export const postBulkImportSchema = z.object({
 	section: z.enum(SECTIONS),
 	files: z
@@ -295,13 +299,6 @@ const projectFaqSchema = z.object({
 	sortOrder: z.number().int().min(0).optional(),
 })
 
-/**
- * The longest caption or alt text an image may have: a section image's, and
- * the product page's hero image alt. The admin inputs take their `maxLength`
- * from here.
- */
-export const IMAGE_TEXT_MAX_CHARS = 300
-
 const projectSectionImageSchema = z.object({
 	url: httpUrl,
 	caption: z.string().max(IMAGE_TEXT_MAX_CHARS).nullable().optional(),
@@ -400,29 +397,6 @@ export const projectPaletteSchema = z.object({
 	light: paletteThemeSchema,
 	dark: paletteThemeSchema,
 })
-
-/**
- * The longest each product-page text field may be. The admin form's inputs
- * take their `maxLength` from here, so the two can't drift.
- */
-export const PRODUCT_PAGE_TEXT_LIMITS = {
-	metaDescription: DESCRIPTION_MAX_CHARS,
-	heroEyebrow: 80,
-	heroHeadline: 80,
-	heroImageAlt: IMAGE_TEXT_MAX_CHARS,
-	storeNote: 120,
-	closingHeadline: 80,
-	closingBody: 200,
-	disclaimer: 300,
-} as const
-
-/** The product page's plain-text columns, one per `PRODUCT_PAGE_TEXT_LIMITS` key. */
-export type ProductPageTextKey = keyof typeof PRODUCT_PAGE_TEXT_LIMITS
-
-/** The product-page text field keys, in the order above. */
-export const PRODUCT_PAGE_TEXT_KEYS = Object.keys(
-	PRODUCT_PAGE_TEXT_LIMITS
-) as ProductPageTextKey[]
 
 /** Trimmed, not blank, capped; null clears it, absent leaves it. */
 function optionalTrimmedText(maxLength: number) {

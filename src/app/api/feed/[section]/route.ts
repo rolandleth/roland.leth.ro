@@ -11,6 +11,7 @@ import { prisma } from "@/lib/db/db"
 import { bySection, feedTag } from "@/lib/db/posts"
 import { isValidSection, SECTIONS, type Section } from "@/lib/db/sections"
 import { currentDatetimeString, postDatetimeToISO } from "@/lib/utils/format"
+import { postPath } from "@/lib/utils/pagination"
 
 // Prerender the per-section feeds and serve them from the route cache. The
 // `feed-{section}` tag on the data cache below rides up onto the route-cache
@@ -30,6 +31,10 @@ export const dynamic = "force-static"
 export function generateStaticParams() {
 	return SECTIONS.map((section) => ({ section }))
 }
+
+// The sections are a constant, so any other value is a 404 that needs no
+// function run and stores no entry of its own, as on the blog list.
+export const dynamicParams = false
 
 // The most recent N posts are included in the feed. 20 matches common reader
 // defaults (e.g. Feedbin, NetNewsWire) — large enough for weekly readers to
@@ -200,7 +205,7 @@ export async function GET(
 	// Derive each entry's timestamps once so the entry XML and the feed-level
 	// `<updated>` below draw from the same values.
 	const entries = posts.map((post) => {
-		const postUrl = `${SITE_URL}/blog/${post.section}/${post.slug}`
+		const postUrl = `${SITE_URL}${postPath(post)}`
 		// Fall back to `updatedAt` if the stored `datetime` is malformed; an
 		// Atom `<published>null</published>` would invalidate the whole feed
 		// for strict readers.

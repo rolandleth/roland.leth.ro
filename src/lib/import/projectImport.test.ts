@@ -4,7 +4,7 @@ import {
 	ProjectProminence,
 	ProjectStatus,
 } from "@/generated/prisma/enums"
-import { PRODUCT_PAGE_TEXT_KEYS } from "@/lib/api/schemas"
+import { PRODUCT_PAGE_TEXT_KEYS } from "@/lib/api/limits"
 import {
 	ADMIN_EDITED_PROJECT_COLUMNS,
 	blobKeyFor,

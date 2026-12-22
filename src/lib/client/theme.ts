@@ -17,8 +17,8 @@ export function isTheme(value: unknown): value is Theme {
  * returns the default when `window`/`localStorage` is unavailable (server
  * render, or a browser blocking storage in private mode).
  *
- * The pre-paint `<html>` class is set by the inline theme script in
- * `layout.tsx`, which duplicates this resolution because it must run before any
+ * The pre-paint `<html>` class is set by the inline script in
+ * `ThemeScript.tsx`, which duplicates this resolution because it must run before any
  * module loads and so can't import this file — keep the two in sync.
  */
 export function readStoredTheme(): Theme {

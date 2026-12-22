@@ -17,7 +17,8 @@ import {
 	ProjectProminence,
 	ProjectStatus,
 } from "@/generated/prisma/enums"
-import { PRODUCT_PAGE_TEXT_KEYS, projectCreateSchema } from "@/lib/api/schemas"
+import { PRODUCT_PAGE_TEXT_KEYS } from "@/lib/api/limits"
+import { projectCreateSchema } from "@/lib/api/schemas"
 import { errorMessage } from "@/lib/utils/errorMessage"
 import {
 	CANONICAL_SLUG_MESSAGE,

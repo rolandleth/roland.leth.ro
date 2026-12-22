@@ -4,6 +4,7 @@ import { createBoundedWrapperCache } from "@/lib/db/boundedCache"
 import {
 	detailRevalidationProfile,
 	wrapNullableDetail,
+	type CachedDate,
 } from "@/lib/db/cacheMiss"
 import { prisma } from "@/lib/db/db"
 import {
@@ -48,8 +49,8 @@ export interface GuideListItem {
 	projectSlug: string | null
 	sortOrder: number
 	readingTime: string | null
-	publishedAt: Date | null
-	updatedAt: Date
+	publishedAt: CachedDate | null
+	updatedAt: CachedDate
 }
 
 export interface GuideTopicSummary {
@@ -58,7 +59,7 @@ export interface GuideTopicSummary {
 	title: string
 	shortDescription: string
 	projectSlug: string | null
-	updatedAt: Date
+	updatedAt: CachedDate
 }
 
 export interface GuideTopicWithGuides extends GuideTopicSummary {
@@ -78,8 +79,8 @@ export interface GuideDetail {
 	body: string
 	projectSlug: string | null
 	readingTime: string | null
-	publishedAt: Date | null
-	updatedAt: Date
+	publishedAt: CachedDate | null
+	updatedAt: CachedDate
 	/** The parent hub, or null when ungrouped OR when the topic is unpublished (its page would 404). */
 	topic: { slug: string; title: string } | null
 }
@@ -91,7 +92,7 @@ export interface GuideTopicDetail {
 	shortDescription: string
 	description: string
 	projectSlug: string | null
-	updatedAt: Date
+	updatedAt: CachedDate
 	guides: GuideListItem[]
 }
 

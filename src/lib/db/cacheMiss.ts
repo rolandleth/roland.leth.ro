@@ -2,6 +2,14 @@ import { unstable_cache } from "next/cache"
 import type { BoundedWrapperCache } from "@/lib/db/boundedCache"
 
 /**
+ * A date column on a row that may come from the cache. `unstable_cache` stores
+ * JSON, so a hit returns an ISO string where the query returned a `Date`. Wrap
+ * it in `new Date()`, which takes both; a method called on it directly crashes
+ * on the first cache hit.
+ */
+export type CachedDate = Date | string
+
+/**
  * Thrown inside an `unstable_cache` callback when the underlying row doesn't
  * exist. `unstable_cache` stores only fulfilled results, so throwing keeps the
  * miss out of the durable cache: a 404 heals on the next request instead of

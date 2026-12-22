@@ -12,7 +12,6 @@ import {
 import { prisma } from "@/lib/db/db"
 import {
 	expireProject,
-	getAllProjects,
 	getProjectBySlug,
 	getProjectsForAdmin,
 	getProjectsGalleryCached,
@@ -96,51 +95,6 @@ function makeGalleryRow(overrides: {
 		sections,
 	}
 }
-
-// #region getAllProjects
-
-describe("getAllProjects", () => {
-	it("returns the list of projects from prisma", async () => {
-		const projects = [
-			makeProjectListItem({ id: 1, name: "Alpha" }),
-			makeProjectListItem({ id: 2, name: "Beta" }),
-		]
-		vi.mocked(prisma.project.findMany).mockResolvedValue(
-			projects as Awaited<ReturnType<typeof prisma.project.findMany>>
-		)
-
-		const result = await getAllProjects()
-		expect(result).toEqual(projects)
-	})
-
-	it("moves discontinued projects last, as the gallery does", async () => {
-		vi.mocked(prisma.project.findMany).mockResolvedValue([
-			makeProjectListItem({
-				id: 1,
-				name: "Gone",
-				status: ProjectStatus.discontinued,
-			}),
-			makeProjectListItem({
-				id: 2,
-				name: "Digest",
-				status: ProjectStatus.comingSoon,
-			}),
-		] as Awaited<ReturnType<typeof prisma.project.findMany>>)
-
-		const result = await getAllProjects()
-
-		expect(result.map((project) => project.name)).toEqual(["Digest", "Gone"])
-	})
-
-	it("returns an empty array when there are no projects", async () => {
-		vi.mocked(prisma.project.findMany).mockResolvedValue([])
-
-		const result = await getAllProjects()
-		expect(result).toEqual([])
-	})
-})
-
-// #endregion
 
 // #region getProjectsGalleryCached / getProjectsForAdmin
 
