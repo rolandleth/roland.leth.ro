@@ -137,6 +137,13 @@ export async function verifyCredentials(
 	const passwordMatch = await bcrypt.compare(password, hash)
 
 	if (credentials === null) {
+		// The route logs every refusal as invalid credentials, and the reply must
+		// not say more; the log is the only place the real reason can show.
+		// eslint-disable-next-line no-console
+		console.error(
+			"[auth:verifyCredentials] ADMIN_EMAIL or ADMIN_HASH_PASSWORD not configured, every login is refused"
+		)
+
 		return false
 	}
 

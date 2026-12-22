@@ -44,7 +44,10 @@ import {
 	toSectionCreate,
 } from "@/lib/db/projectMappers"
 import { namedOutsideProject } from "@/lib/db/projectMediaReferences"
-import { makeScriptPrisma } from "@/lib/db/scriptPrisma"
+import {
+	makeScriptPrisma,
+	SCRIPT_TRANSACTION_OPTIONS,
+} from "@/lib/db/scriptPrisma"
 import { blobStore } from "@/lib/import/blobStore"
 import {
 	formatBytes,
@@ -275,91 +278,88 @@ async function writeProject(
 	// abort leaves those blobs orphaned until a later run's `pruneOrphans`
 	// sweeps them — acceptable dead weight, not data loss. `processProject`
 	// logs `P2034` distinctly so a conflict isn't mistaken for a manifest typo.
-	return prisma.$transaction(
-		async (tx) => {
-			// Read inside the transaction, so the comparison sees the row the
-			// delete removes.
-			const stored = await tx.project.findUnique({
-				where: { slug },
-				include: EVERY_RELATION,
-			})
+	return prisma.$transaction(async (tx) => {
+		// Read inside the transaction, so the comparison sees the row the
+		// delete removes.
+		const stored = await tx.project.findUnique({
+			where: { slug },
+			include: EVERY_RELATION,
+		})
 
-			await tx.project.deleteMany({ where: { slug } })
-			const created = await tx.project.create({
-				include: EVERY_RELATION,
-				data: {
-					// Kept, as an edit in the admin would.
-					createdAt: stored?.createdAt,
-					name: data.name,
-					slug,
-					summary: data.summary,
-					metaTitle: data.metaTitle ?? null,
-					keywords: data.keywords ?? [],
-					// Nullable Json column: a bare `null` is reserved by Prisma for JSON
-					// filters, so the absent case writes SQL NULL via `Prisma.DbNull`.
-					offers: data.offers ?? Prisma.DbNull,
-					applicationCategory: data.applicationCategory ?? null,
-					bucket: data.bucket,
-					platformTags: data.platformTags,
-					role: data.role ?? null,
-					accentColor: data.accentColor ?? null,
-					icon: data.icon ?? null,
-					// Card and OG images, stored as authored. The card and OG tag resolve
-					// their fallbacks (`resolveCardImage` / `resolveOgImage`) at render
-					// time, so nothing is baked in here.
-					cardImage: data.cardImage ?? null,
-					ogImage: data.ogImage ?? null,
-					// Stored as authored — no first-image backfill. `heroImage` is the
-					// detail-page hero (used only when a project has no sections), and the
-					// card/OG resolvers (`resolveCardImage` / `resolveOgImage`) already
-					// fall through to the first section image at render time, so a null
-					// hero never yields an empty card.
-					heroImage: data.heroImage ?? null,
-					prominence: data.prominence,
-					pageLayout: data.pageLayout,
-					status: data.status,
-					isOwnApp: data.isOwnApp,
-					date: data.date ?? null,
-					// Imports honour the authored `sortOrder` verbatim — unlike the
-					// admin create route, which shifts siblings to make room. The
-					// manifest author owns gallery ordering across the whole batch. A
-					// manifest without one leaves the project where it is, or puts a new
-					// one last, as the admin does.
-					sortOrder:
-						data.sortOrder ?? stored?.sortOrder ?? (await tx.project.count()),
-					...toProductPageCreate(data),
-					sections: toSectionCreate(data.sections),
-					links: toLinkCreate(data.links),
-					faqs: toFaqCreate(data.faqs),
-				},
-			})
+		await tx.project.deleteMany({ where: { slug } })
+		const created = await tx.project.create({
+			include: EVERY_RELATION,
+			data: {
+				// Kept, as an edit in the admin would.
+				createdAt: stored?.createdAt,
+				name: data.name,
+				slug,
+				summary: data.summary,
+				metaTitle: data.metaTitle ?? null,
+				keywords: data.keywords ?? [],
+				// Nullable Json column: a bare `null` is reserved by Prisma for JSON
+				// filters, so the absent case writes SQL NULL via `Prisma.DbNull`.
+				offers: data.offers ?? Prisma.DbNull,
+				applicationCategory: data.applicationCategory ?? null,
+				bucket: data.bucket,
+				platformTags: data.platformTags,
+				role: data.role ?? null,
+				accentColor: data.accentColor ?? null,
+				icon: data.icon ?? null,
+				// Card and OG images, stored as authored. The card and OG tag resolve
+				// their fallbacks (`resolveCardImage` / `resolveOgImage`) at render
+				// time, so nothing is baked in here.
+				cardImage: data.cardImage ?? null,
+				ogImage: data.ogImage ?? null,
+				// Stored as authored — no first-image backfill. `heroImage` is the
+				// detail-page hero (used only when a project has no sections), and the
+				// card/OG resolvers (`resolveCardImage` / `resolveOgImage`) already
+				// fall through to the first section image at render time, so a null
+				// hero never yields an empty card.
+				heroImage: data.heroImage ?? null,
+				prominence: data.prominence,
+				pageLayout: data.pageLayout,
+				status: data.status,
+				isOwnApp: data.isOwnApp,
+				date: data.date ?? null,
+				// Imports honour the authored `sortOrder` verbatim — unlike the
+				// admin create route, which shifts siblings to make room. The
+				// manifest author owns gallery ordering across the whole batch. A
+				// manifest without one leaves the project where it is, or puts a new
+				// one last, as the admin does.
+				sortOrder:
+					data.sortOrder ?? stored?.sortOrder ?? (await tx.project.count()),
+				...toProductPageCreate(data),
+				sections: toSectionCreate(data.sections),
+				links: toLinkCreate(data.links),
+				faqs: toFaqCreate(data.faqs),
+			},
+		})
 
-			if (stored == null) {
-				return {
-					columns: [],
-					imageUrls: new Set<string>(),
-					isUnchanged: false,
-				}
-			}
-
-			const isUnchanged = hasSameContent(stored, created)
-
-			// The sitemap's last-change date shouldn't move for a page that didn't.
-			if (isUnchanged) {
-				await tx.project.update({
-					where: { id: created.id },
-					data: { updatedAt: stored.updatedAt },
-				})
-			}
-
+		if (stored == null) {
 			return {
-				columns: changedColumns(stored, created, ADMIN_EDITED_PROJECT_COLUMNS),
-				imageUrls: projectImageUrls(stored),
-				isUnchanged,
+				columns: [],
+				imageUrls: new Set<string>(),
+				isUnchanged: false,
 			}
-		},
-		{ isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
-	)
+		}
+
+		const isUnchanged = hasSameContent(stored, created)
+
+		// The sitemap's last-change date shouldn't move for a page that didn't.
+		if (isUnchanged) {
+			await tx.project.update({
+				where: { id: created.id },
+				data: { updatedAt: stored.updatedAt },
+			})
+		}
+
+		return {
+			columns: changedColumns(stored, created, ADMIN_EDITED_PROJECT_COLUMNS),
+			imageUrls: projectImageUrls(stored),
+			isUnchanged,
+		}
+	}, SCRIPT_TRANSACTION_OPTIONS)
 }
 
 // #endregion

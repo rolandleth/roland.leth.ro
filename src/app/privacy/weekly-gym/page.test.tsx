@@ -101,12 +101,18 @@ describe("Weekly Gym privacy page", () => {
 
 		expect(text).not.toContain("Weekly Gym has no app on the watch")
 		expect(text).toContain("this week's and next week's planned exercises")
-		expect(text).toContain("the values of the last set you logged of each of these exercises")
+		expect(text).toContain(
+			"the values of the last set you logged of each of these exercises"
+		)
 		expect(text).toContain(
 			"goes to Weekly Gym on your iPhone, which saves it and syncs it like any set you log there."
 		)
-		expect(text).toContain("Apple carries what your iPhone and your watch send each other, and none of it reaches us.")
-		expect(text).toContain("a control you use there runs on your iPhone, which saves the set.")
+		expect(text).toContain(
+			"Apple carries what your iPhone and your watch send each other, and none of it reaches us."
+		)
+		expect(text).toContain(
+			"a control you use there runs on your iPhone, which saves the set."
+		)
 		expect(text).not.toMatch(/directly|device to device/)
 	})
 
@@ -140,7 +146,9 @@ describe("Weekly Gym privacy page", () => {
 		const { container } = render(<WeeklyGymPrivacyPage />)
 		const text = (container.textContent ?? "").replace(/\s+/g, " ")
 
-		expect(text).toContain("and the notes you write on exercises, one per exercise")
+		expect(text).toContain(
+			"and the notes you write on exercises, one per exercise"
+		)
 		expect(text).toContain(
 			"When you clear a note, its text is removed, but an empty entry for the exercise stays"
 		)
@@ -155,11 +163,15 @@ describe("Weekly Gym privacy page", () => {
 		const text = (container.textContent ?? "").replace(/\s+/g, " ")
 
 		expect(text).toContain("Sharing and opening a plan")
-		expect(text).toContain("It holds no weights, notes, logged sets, rotation or week start.")
+		expect(text).toContain(
+			"It holds no weights, notes, logged sets, rotation or week start."
+		)
 		expect(text).toContain(
 			"The file goes only where you choose to send it, and we never receive it."
 		)
-		expect(text).toContain("the app removes that copy once it has read the file")
+		expect(text).toContain(
+			"the app removes that copy once it has read the file"
+		)
 		expect(text).toContain(
 			"A file you open in place, from Files for example, is left as it is."
 		)

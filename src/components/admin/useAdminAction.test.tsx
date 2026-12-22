@@ -1,6 +1,9 @@
 import { act, renderHook, waitFor } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { useAdminAction } from "@/components/admin/useAdminAction"
+import {
+	UNREADABLE_REPLY_MESSAGE,
+	useAdminAction,
+} from "@/components/admin/useAdminAction"
 
 const OPTIONS = {
 	logTag: "[test]",
@@ -208,6 +211,20 @@ describe("useAdminAction errors", () => {
 		expect(result.current.error).toBe("network is down")
 		expect(result.current.pending).toBeNull()
 		expect(console.warn).toHaveBeenCalled()
+	})
+
+	it("doesn't blame the network when the server answered with something unreadable", async () => {
+		const { result } = renderHook(() => useAdminAction<"go">(OPTIONS))
+
+		await act(async () => {
+			await result.current.run("go", async () => {
+				await new Response("<html>").json()
+
+				return noCommit
+			})
+		})
+
+		expect(result.current.error).toBe(UNREADABLE_REPLY_MESSAGE)
 	})
 
 	it("stays silent when the request was aborted", async () => {

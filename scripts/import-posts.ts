@@ -65,12 +65,14 @@
 import "dotenv/config"
 import { readdir, readFile } from "node:fs/promises"
 import path from "node:path"
-import { Prisma } from "@/generated/prisma/client"
 import {
 	namedByOtherPosts,
 	type PostBodySearch,
 } from "@/lib/db/postMediaReferences"
-import { makeScriptPrisma } from "@/lib/db/scriptPrisma"
+import {
+	makeScriptPrisma,
+	SCRIPT_TRANSACTION_OPTIONS,
+} from "@/lib/db/scriptPrisma"
 import {
 	applySlugRewrites,
 	type SlugRewriteOutcome,
@@ -465,28 +467,25 @@ async function main(): Promise<void> {
 		// Serializable matches the admin routes, so a concurrent admin edit
 		// can't slip a non-repeatable read between the plan's pre-query and
 		// these writes on the same rows.
-		const created = await prisma.$transaction(
-			async (tx) => {
-				// `skipDuplicates` is the same belt-and-suspenders as the bulk
-				// endpoint: a concurrent create between the pre-query and this
-				// insert becomes a reconciled skip instead of aborting the batch.
-				const created =
-					plan.creates.length > 0
-						? await tx.post.createManyAndReturn({
-								data: plan.creates.map(toCreateRow),
-								skipDuplicates: true,
-								select: { slug: true },
-							})
-						: []
+		const created = await prisma.$transaction(async (tx) => {
+			// `skipDuplicates` is the same belt-and-suspenders as the bulk
+			// endpoint: a concurrent create between the pre-query and this
+			// insert becomes a reconciled skip instead of aborting the batch.
+			const created =
+				plan.creates.length > 0
+					? await tx.post.createManyAndReturn({
+							data: plan.creates.map(toCreateRow),
+							skipDuplicates: true,
+							select: { slug: true },
+						})
+					: []
 
-				for (const update of plan.updates) {
-					await tx.post.update({ where: { id: update.id }, data: update.data })
-				}
+			for (const update of plan.updates) {
+				await tx.post.update({ where: { id: update.id }, data: update.data })
+			}
 
-				return created
-			},
-			{ isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
-		)
+			return created
+		}, SCRIPT_TRANSACTION_OPTIONS)
 
 		// Surface any row `skipDuplicates` ate rather than letting the created
 		// count silently disagree with the plan.

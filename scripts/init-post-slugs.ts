@@ -31,6 +31,7 @@ import { makeScriptPrisma } from "@/lib/db/scriptPrisma"
 import { type Section } from "@/lib/db/sections"
 import { writeFileAtomic } from "@/lib/import/atomicWrite"
 import { sortedMarkdownNames } from "@/lib/import/markdownFiles"
+import { readScriptDatabase } from "@/lib/import/scriptEnv"
 import { parsePostScriptArgs } from "@/lib/import/sectionArg"
 import {
 	groupBy,
@@ -210,6 +211,7 @@ async function main(): Promise<void> {
 		`${isDryRun ? "DRY RUN — " : ""}stamping files in ` +
 			`${path.relative(process.cwd(), path.resolve(folder)) || "."} with DB slugs for "${section}"`
 	)
+	console.log(`  database: ${readScriptDatabase().target}`)
 
 	const prisma = makeScriptPrisma()
 

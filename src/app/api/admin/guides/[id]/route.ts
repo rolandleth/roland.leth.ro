@@ -179,6 +179,9 @@ export async function PUT(
 		return NextResponse.json(guide)
 	} catch (error) {
 		if (isPrismaUniqueConstraint(error)) {
+			// eslint-disable-next-line no-console
+			console.warn(`${PUT_TAG} slug already exists (constraint)`, { id })
+
 			return NextResponse.json(
 				{ error: "A guide with this slug already exists" },
 				{ status: 409 }

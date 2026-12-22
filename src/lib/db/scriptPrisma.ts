@@ -8,8 +8,22 @@
 // dev-server hot reloads.
 
 import { PrismaPg } from "@prisma/adapter-pg"
-import { PrismaClient } from "@/generated/prisma/client"
+import { Prisma, PrismaClient } from "@/generated/prisma/client"
 import { readScriptEnv, SCRIPT_CREDENTIALS_HINT } from "@/lib/import/scriptEnv"
+
+/**
+ * Options for a script's one big write. Serializable matches the admin routes,
+ * so a concurrent admin edit can't slip between a script's read and its writes.
+ *
+ * Prisma's default timeout is 5 seconds, which a full import over a slow
+ * connection can pass: the whole import then rolls back. A script has no visitor
+ * waiting, so it gets a minute.
+ */
+export const SCRIPT_TRANSACTION_OPTIONS = {
+	isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+	maxWait: 10_000,
+	timeout: 60_000,
+} as const
 
 /**
  * A client on `DATABASE_URL`, or an error saying how to provide it when it's

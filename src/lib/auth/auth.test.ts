@@ -118,6 +118,10 @@ describe("verifyCredentials", () => {
 		const spy = vi.spyOn(bcrypt, "compare")
 		await verifyCredentials("anyone@example.com", "anything")
 		expect(spy).toHaveBeenCalledOnce()
+		// The route can only log "invalid credentials" for this.
+		expect(vi.mocked(console.error)).toHaveBeenCalledWith(
+			expect.stringContaining("ADMIN_HASH_PASSWORD not configured")
+		)
 	})
 
 	it("rejects mixed-case email by exact match (callers normalize via loginSchema)", async () => {

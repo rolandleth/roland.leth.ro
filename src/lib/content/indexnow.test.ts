@@ -257,6 +257,20 @@ describe("submitToIndexNow", () => {
 		})
 	})
 
+	it("adds the cause, since a failed fetch only says 'fetch failed'", async () => {
+		const fetchImpl = vi.fn(async () => {
+			throw new TypeError("fetch failed", {
+				cause: new Error("getaddrinfo ENOTFOUND"),
+			})
+		})
+
+		const result = await submitToIndexNow({ ...base, fetchImpl })
+
+		expect(result.batches[0].message).toBe(
+			"fetch failed: getaddrinfo ENOTFOUND"
+		)
+	})
+
 	it("distinguishes a timeout from other transport failures", async () => {
 		// `message` is runtime-dependent prose; `errorName` is what lets the panel
 		// say "the timeout was too short" rather than "something went wrong".

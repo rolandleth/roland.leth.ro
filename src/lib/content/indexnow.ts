@@ -244,9 +244,23 @@ async function submitBatch(
 		return {
 			status: 0,
 			ok: false,
-			message: error instanceof Error ? error.message : "request failed",
+			message: transportFailureMessage(error),
 			errorName: error instanceof Error ? error.name : "UnknownError",
 			count: batch.count,
 		}
 	}
+}
+
+/**
+ * Why a request never completed. A failed `fetch` says only "fetch failed" and
+ * keeps the reason (DNS, refused connection) in its `cause`.
+ */
+function transportFailureMessage(error: unknown): string {
+	if (!(error instanceof Error)) {
+		return "request failed"
+	}
+
+	return error.cause instanceof Error
+		? `${error.message}: ${error.cause.message}`
+		: error.message
 }

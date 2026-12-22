@@ -10,6 +10,7 @@ vi.mock("@prisma/adapter-pg", () => ({
 }))
 
 vi.mock("@/generated/prisma/client", () => ({
+	Prisma: { TransactionIsolationLevel: { Serializable: "Serializable" } },
 	PrismaClient: vi.fn(function PrismaClient() {}),
 }))
 
