@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import {
 	describeDatabaseUrl,
+	readScriptDatabase,
 	readScriptEnv,
 	SCRIPT_CREDENTIALS_HINT,
 } from "@/lib/import/scriptEnv"
@@ -86,6 +87,46 @@ describe("describeDatabaseUrl", () => {
 		"returns null for %j, which isn't a URL with a host",
 		(value) => {
 			expect(describeDatabaseUrl(value)).toBeNull()
+		}
+	)
+})
+
+// #endregion
+
+// #region readScriptDatabase
+
+describe("readScriptDatabase", () => {
+	it("names a remote database and says it isn't local", () => {
+		vi.stubEnv(
+			"DATABASE_URL",
+			"postgres://a1b2c3:s3cret@db.prisma.io:5432/postgres?sslmode=require"
+		)
+
+		expect(readScriptDatabase()).toEqual({
+			target: "a1b2c3@db.prisma.io:5432/postgres",
+			isLocal: false,
+		})
+	})
+
+	it("names a local database and says it is local", () => {
+		vi.stubEnv("DATABASE_URL", "postgres://localhost:5432/site_dev")
+
+		expect(readScriptDatabase()).toEqual({
+			target: "localhost:5432/site_dev",
+			isLocal: true,
+		})
+	})
+
+	it.each([
+		["unset", undefined, "(DATABASE_URL is not set)"],
+		["blank", "  ", "(DATABASE_URL is not set)"],
+		["not a URL", "not a url", "(DATABASE_URL isn't a URL)"],
+	])(
+		"says so when it's %s, and counts it as local so nothing is deleted",
+		(_label, value, target) => {
+			vi.stubEnv("DATABASE_URL", value)
+
+			expect(readScriptDatabase()).toEqual({ target, isLocal: true })
 		}
 	)
 })

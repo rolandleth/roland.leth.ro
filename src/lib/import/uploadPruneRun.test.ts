@@ -49,6 +49,7 @@ function setup(blobs: ListedBlob[], rows: readonly object[] = ROWS) {
 			isApply: false,
 			now: NOW,
 			databaseTarget: DATABASE_TARGET,
+			isLocalDatabase: false,
 			...overrides,
 		})
 	}
@@ -128,6 +129,25 @@ describe("runUploadPrune — apply", () => {
 		expect(outcome).toBe("refused")
 		expect(store.del).not.toHaveBeenCalled()
 	})
+
+	it.each([
+		["applying", true],
+		["a dry run", false],
+	])(
+		"refuses a local database when %s, even one that references as many as it orphans",
+		async (_label, isApply) => {
+			// The count alone lets this pair through: one kept, one orphan.
+			const { store, error, run } = setup([KEPT, ORPHAN])
+
+			const outcome = await run({ isApply, isLocalDatabase: true })
+
+			expect(outcome).toBe("refused")
+			expect(error).toHaveBeenCalledExactlyOnceWith(
+				expect.stringContaining("The database is local")
+			)
+			expect(store.del).not.toHaveBeenCalled()
+		}
+	)
 
 	it("deletes nothing when every upload is referenced or recent", async () => {
 		const { store, log, run } = setup([KEPT, FRESH])

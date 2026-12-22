@@ -37,7 +37,15 @@ export interface UploadPruneOptions {
 	now: Date
 	/** The database the rows come from, as `describeDatabaseUrl` renders it. */
 	databaseTarget: string
+	/** Whether that database is on this machine (`isLocalDatabaseUrl`). */
+	isLocalDatabase: boolean
 }
+
+// `reasonToRefuseApply` counts, so a local database that references as many
+// uploads as it orphans gets past it. This doesn't depend on the counts.
+const LOCAL_DATABASE_REFUSAL =
+	"The database is local, but the blob store is shared with production. " +
+	"The uploads above may still be on live pages, so run this against the production database."
 
 /**
  * Lists the store, reads the database, and deletes the unreferenced uploads past
@@ -94,7 +102,9 @@ export async function runUploadPrune(
 		log(describeBlob(blob))
 	}
 
-	const refusal = reasonToRefuseApply(plan)
+	const refusal = options.isLocalDatabase
+		? LOCAL_DATABASE_REFUSAL
+		: reasonToRefuseApply(plan)
 
 	if (refusal != null) {
 		error(`\n${refusal}`)

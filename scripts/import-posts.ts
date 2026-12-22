@@ -39,7 +39,9 @@
 // content, and the stored body carries the Blob URL; the file keeps the relative
 // path. Only posts the run writes upload anything, a re-run reuses what is
 // stored, and after the DB write the blobs a written post no longer names are
-// deleted. A post with a missing or unsupported media file is skipped whole.
+// deleted, unless the database is local: the store is shared with production,
+// which may still use them. A post with a missing or unsupported media file is
+// skipped whole.
 // `https://…` and `/images/…` destinations are left as they are. Needs
 // BLOB_READ_WRITE_TOKEN as soon as one post has local media.
 //
@@ -100,7 +102,11 @@ import {
 	parseRecentPostFiles,
 	resolveLastArg,
 } from "@/lib/import/recentPosts"
-import { readScriptEnv, SCRIPT_CREDENTIALS_HINT } from "@/lib/import/scriptEnv"
+import {
+	readScriptDatabase,
+	readScriptEnv,
+	SCRIPT_CREDENTIALS_HINT,
+} from "@/lib/import/scriptEnv"
 import { parsePostScriptArgs } from "@/lib/import/sectionArg"
 import { currentDatetimeString } from "@/lib/utils/format"
 import type { Section } from "@/lib/db/sections"
@@ -119,6 +125,7 @@ const lastArg = resolveLastArg(cli.values.get(LAST_FLAG))
 const isDryRun = cli.flags.has("--dry-run")
 const isOverwrite = cli.flags.has("--overwrite")
 const isVerbose = cli.flags.has("--verbose")
+const database = readScriptDatabase()
 
 // #endregion
 
@@ -291,6 +298,7 @@ async function pruneWrittenMedia(
 		getListing,
 		section,
 		namedElsewhereFor: (slug) => namedByOtherPosts(prisma, { section, slug }),
+		isLocalDatabase: database.isLocal,
 		isDryRun,
 		log: console.log,
 		warn: console.warn,
@@ -343,6 +351,7 @@ async function main(): Promise<void> {
 			(isOverwrite ? " (overwrite)" : "") +
 			(leftOut > 0 ? `; ${LAST_FLAG}=0 imports all` : "")
 	)
+	console.log(`  database: ${database.target}`)
 
 	const rewriteFailures = logSlugRewrites(
 		await applySlugRewrites(folder, parsed, isDryRun)

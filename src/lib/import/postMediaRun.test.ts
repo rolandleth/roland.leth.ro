@@ -1092,6 +1092,7 @@ describe("sweepWrittenPostMedia", () => {
 			getListing: vi.fn(async () => [oldShot, otherOld]),
 			section: "tech" as const,
 			namedElsewhereFor: () => namedNowhere,
+			isLocalDatabase: false,
 			isDryRun: false,
 			log: vi.fn(),
 			warn: vi.fn(),
@@ -1100,6 +1101,35 @@ describe("sweepWrittenPostMedia", () => {
 
 		return { options, done: sweepWrittenPostMedia(options) }
 	}
+
+	it.each([
+		["a real run", false],
+		["a dry run", true],
+	])(
+		"deletes nothing on a local database, and says so, on %s",
+		async (_label, isDryRun) => {
+			// A picture replaced in a local test import: production's post still
+			// shows the old one until the production import runs.
+			const { options, done } = sweep({ isLocalDatabase: true, isDryRun })
+			await done
+
+			expect(options.store.del).not.toHaveBeenCalled()
+			expect(options.getListing).not.toHaveBeenCalled()
+			expect(options.log).toHaveBeenCalledExactlyOnceWith(
+				expect.stringContaining("the database is local")
+			)
+		}
+	)
+
+	it("says nothing about a local database when the run wrote nothing", async () => {
+		const { options, done } = sweep({
+			isLocalDatabase: true,
+			bodyBySlug: new Map(),
+		})
+		await done
+
+		expect(options.log).not.toHaveBeenCalled()
+	})
 
 	it("deletes each written post's old media", async () => {
 		const store = makeStore()

@@ -6,6 +6,7 @@
 // SDK-specific knobs like `allowOverwrite`).
 
 import { blobPrefixFor } from "@/lib/import/projectImport"
+import { errorMessage } from "@/lib/utils/errorMessage"
 
 /** A blob already in the store, as the reuse and prune paths need it. */
 export type StoredBlob = {
@@ -257,6 +258,48 @@ export async function pruneOrphans(
 	await deleteBlobs(store, orphans, log, "pruned")
 
 	return orphans.length
+}
+
+/**
+ * What an import says in place of its sweep when the database is local. That
+ * database shares the store with production and can't see production's rows.
+ */
+export const LOCAL_DATABASE_KEEPS_FILES =
+	"  · old files stay in the store: the database is local, so it can't tell which ones production still uses"
+
+/**
+ * The project importer's sweep of old images, after its write
+ * (`pruneOrphans`). Skipped with a line on a local database
+ * (`isLocalDatabaseUrl`); production's own import of the project deletes them.
+ * A failed sweep warns and doesn't fail the import: the rows are already live.
+ */
+export async function sweepProjectImages(options: {
+	store: BlobStore
+	slug: string
+	referencedUrls: ReadonlySet<string>
+	isLocalDatabase: boolean
+	log: Logger
+	warn: Logger
+}): Promise<void> {
+	const { store, slug, referencedUrls, isLocalDatabase, log, warn } = options
+
+	if (isLocalDatabase) {
+		log(LOCAL_DATABASE_KEEPS_FILES)
+
+		return
+	}
+
+	try {
+		const pruned = await pruneOrphans(store, slug, referencedUrls, log)
+
+		if (pruned > 0) {
+			log(`  · pruned ${pruned} orphaned blob(s)`)
+		}
+	} catch (error) {
+		warn(
+			`  ! couldn't prune orphaned blobs for ${slug} (${errorMessage(error)}); they remain in the store`
+		)
+	}
 }
 
 export function formatBytes(bytes: number): string {

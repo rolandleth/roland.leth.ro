@@ -14,7 +14,9 @@
 // reuse as a hash-collision backstop) — a prod run after a local-DB test pass
 // doesn't re-push the same files. After a successful import, blobs under the
 // project's prefix that the new rows no longer reference (old keys of edited
-// images, strays from failed runs) are pruned unless `--no-prune` is passed.
+// images, strays from failed runs) are pruned unless `--no-prune` is passed or
+// the database is local: the store is shared with production, which may still
+// use them.
 //
 // Targets prod by running with prod credentials (DATABASE_URL +
 // BLOB_READ_WRITE_TOKEN) in `.env`, the one file the scripts load; see
@@ -47,8 +49,8 @@ import {
 	formatBytes,
 	listProjectBlobs,
 	type LoadedImage,
-	pruneOrphans,
 	type StoredBlob,
+	sweepProjectImages,
 	syncImages,
 } from "@/lib/import/blobSync"
 import { parseScriptArgs } from "@/lib/import/cliArgs"
@@ -73,7 +75,11 @@ import {
 	selectProjectFolders,
 	syntheticBlobUrl,
 } from "@/lib/import/projectImport"
-import { readScriptEnv, SCRIPT_CREDENTIALS_HINT } from "@/lib/import/scriptEnv"
+import {
+	readScriptDatabase,
+	readScriptEnv,
+	SCRIPT_CREDENTIALS_HINT,
+} from "@/lib/import/scriptEnv"
 import { errorMessage } from "@/lib/utils/errorMessage"
 
 const SCRIPTS_DIR = path.dirname(fileURLToPath(import.meta.url))
@@ -102,6 +108,7 @@ const isDryRun = flags.has("--dry-run")
 const shouldCleanup = flags.has("--cleanup")
 const isReupload = flags.has("--reupload")
 const isPruneDisabled = flags.has("--no-prune")
+const database = readScriptDatabase()
 
 // #endregion
 
@@ -490,25 +497,15 @@ async function processProject(
 			// Only after a successful write: blobs the new rows no longer
 			// reference (old keys of edited images, legacy non-content-addressed
 			// keys, strays from runs whose DB write failed) are otherwise
-			// permanent dead weight on the 1 GB free tier. A failed sweep warns
-			// but doesn't fail the import — the rows are already live.
-			try {
-				const pruned = await pruneOrphans(
-					blobStore,
-					slug,
-					referencedImageUrls(data),
-					console.log
-				)
-
-				if (pruned > 0) {
-					console.log(`  · pruned ${pruned} orphaned blob(s)`)
-				}
-			} catch (error) {
-				const message = errorMessage(error)
-				console.warn(
-					`  ! couldn't prune orphaned blobs for ${slug} (${message}); they remain in the store`
-				)
-			}
+			// permanent dead weight on the 1 GB free tier.
+			await sweepProjectImages({
+				store: blobStore,
+				slug,
+				referencedUrls: referencedImageUrls(data),
+				isLocalDatabase: database.isLocal,
+				log: console.log,
+				warn: console.warn,
+			})
 		}
 
 		if (shouldCleanup) {
@@ -646,6 +643,7 @@ async function main(): Promise<void> {
 		`${isDryRun ? "DRY RUN — " : ""}importing from ${path.relative(process.cwd(), IMPORTS_DIR)}` +
 			(slugFilters.length > 0 ? ` (filter: ${slugFilters.join(", ")})` : "")
 	)
+	console.log(`  database: ${database.target}`)
 
 	const projectDirs = await discoverProjectDirs(slugFilters)
 

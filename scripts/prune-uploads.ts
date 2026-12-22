@@ -13,7 +13,8 @@
 // Deletes are permanent. Always run the dry run first and read the list, and the
 // database and blob store it prints first. `--apply` refuses outright when the
 // uploads it would delete outnumber the ones the database references, which is
-// what a mismatched DATABASE_URL and BLOB_READ_WRITE_TOKEN look like.
+// what a mismatched DATABASE_URL and BLOB_READ_WRITE_TOKEN look like. A local
+// database is always refused: the store is shared with production.
 //
 // It only knows what the database knows. An upload URL pasted into a file that
 // hasn't been imported yet looks unreferenced and goes once it's past the grace
@@ -31,7 +32,7 @@ import { makeScriptPrisma } from "@/lib/db/scriptPrisma"
 import { type BlobStore } from "@/lib/import/blobSync"
 import { parseScriptArgs } from "@/lib/import/cliArgs"
 import {
-	describeDatabaseUrl,
+	readScriptDatabase,
 	readScriptEnv,
 	SCRIPT_CREDENTIALS_HINT,
 } from "@/lib/import/scriptEnv"
@@ -123,9 +124,7 @@ async function main(): Promise<void> {
 	// Built before the store is listed, so a missing DATABASE_URL stops the run
 	// before any work rather than after a full listing. It throws when unset.
 	const prisma = makeScriptPrisma()
-	const databaseTarget =
-		describeDatabaseUrl(readScriptEnv("DATABASE_URL") ?? "") ??
-		"(DATABASE_URL isn't a URL)"
+	const database = readScriptDatabase()
 
 	try {
 		const outcome = await runUploadPrune(
@@ -135,7 +134,12 @@ async function main(): Promise<void> {
 				log: console.log,
 				error: console.error,
 			},
-			{ isApply, now: new Date(), databaseTarget }
+			{
+				isApply,
+				now: new Date(),
+				databaseTarget: database.target,
+				isLocalDatabase: database.isLocal,
+			}
 		)
 
 		// A refusal on a dry run fails the exit code too, so it can't read as a
