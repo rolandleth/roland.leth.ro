@@ -34,12 +34,16 @@ export default async function robots(): Promise<MetadataRoute.Robots> {
 				disallow: "/api/",
 			},
 			{
-				// `$`-anchored so this stays an exact-path block: a bare `/life`
+				// A crawler reads only the group that names it, so `/api/` is repeated
+				// here: the `*` rule above doesn't reach CCBot. The life posts are
+				// under `/blog/life/`; `/life` only redirects there.
+				//
+				// `$`-anchored so these stay exact-path blocks: a bare `/life`
 				// disallow is a *prefix* match that would also hide a future
 				// `/lifestyle` (and `/about-team`, etc.). CCBot honors the `$`
 				// end-anchor like the other major crawlers.
 				userAgent: "CCBot",
-				disallow: ["/about$", "/life$"],
+				disallow: ["/api/", "/about$", "/life$", "/blog/life$", "/blog/life/"],
 			},
 		],
 		sitemap: `${base}/sitemap.xml`,
