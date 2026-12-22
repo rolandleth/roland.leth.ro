@@ -1,7 +1,10 @@
 import { revalidateTag, unstable_cache } from "next/cache"
 import { cache } from "react"
 import { createBoundedWrapperCache } from "@/lib/db/boundedCache"
-import { wrapNullableDetail } from "@/lib/db/cacheMiss"
+import {
+	detailRevalidationProfile,
+	wrapNullableDetail,
+} from "@/lib/db/cacheMiss"
 import { prisma } from "@/lib/db/db"
 import { SECTIONS, type Section } from "@/lib/db/sections"
 import {
@@ -787,10 +790,26 @@ export function revalidatePostSection(section: Section): void {
  * section aggregates (list, archive, feed, sitemap). Editing one post refreshes
  * only that post's detail page — siblings carry the separate `post-pages` tag,
  * which this path deliberately leaves alone.
+ *
+ * For a row that was just written. An unpublished one has no page, so its old
+ * copy is dropped at once. For a post with no row to pass, use `expirePost`.
  */
-export function revalidatePost(section: Section, slug: string): void {
-	revalidateTag(postTag(section, slug), "max")
-	revalidatePostSection(section)
+export function revalidatePost(post: PostRef & { published: boolean }): void {
+	revalidateTag(
+		postTag(post.section, post.slug),
+		detailRevalidationProfile(post.published)
+	)
+	revalidatePostSection(post.section)
+}
+
+/**
+ * Drops one post's detail page + `.md` route at once, plus the section
+ * aggregates: for a deleted post, the URL a moved one left, and a post named in
+ * the Revalidate panel. On a page that still exists, the next visit waits for
+ * the rebuild and has no old copy to fall back on.
+ */
+export function expirePost(post: PostRef): void {
+	revalidatePost({ ...post, published: false })
 }
 
 /**

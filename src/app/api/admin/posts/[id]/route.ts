@@ -12,7 +12,7 @@ import { requireAdmin } from "@/lib/api/requireAdmin"
 import { postUpdateSchema } from "@/lib/api/schemas"
 import { descriptionForUpdate } from "@/lib/content/postDescription"
 import { prisma } from "@/lib/db/db"
-import { revalidatePost } from "@/lib/db/posts"
+import { expirePost, revalidatePost } from "@/lib/db/posts"
 import { calculateReadingTime } from "@/lib/utils/format"
 
 export async function GET(
@@ -170,13 +170,13 @@ export async function PUT(
 			{ isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
 		)
 
-		revalidatePost(post.section, post.slug)
+		revalidatePost(post)
 
 		// A cross-section move leaves the old detail page cached under its previous
-		// tag; bust that one too so it 404s. Section is the only half of the tag
+		// tag; drop that one too so it 404s. Section is the only half of the tag
 		// this route can still change — the slug is frozen above.
 		if (previous != null && previous.section !== post.section) {
-			revalidatePost(previous.section, previous.slug)
+			expirePost(previous)
 		}
 		// Audit trail. Includes the prior section so cross-section moves are
 		// visible in logs distinct from in-place body edits. `previousSlug` is
@@ -230,7 +230,7 @@ export async function DELETE(
 			select: { section: true, slug: true, body: true },
 		})
 
-		revalidatePost(post.section, post.slug)
+		expirePost(post)
 		// Audit trail — deletions are the highest-stakes admin write.
 		auditLog("[api:admin:posts:DELETE]", {
 			id,

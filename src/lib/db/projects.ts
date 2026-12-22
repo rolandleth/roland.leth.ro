@@ -20,7 +20,10 @@ import {
 	projectPlansSchema,
 } from "@/lib/api/schemas"
 import { createBoundedWrapperCache } from "@/lib/db/boundedCache"
-import { wrapNullableDetail } from "@/lib/db/cacheMiss"
+import {
+	detailRevalidationProfile,
+	wrapNullableDetail,
+} from "@/lib/db/cacheMiss"
 import { prisma } from "@/lib/db/db"
 import { blankToNull } from "@/lib/utils/format"
 import { PAGE_SIZE } from "@/lib/utils/pagination"
@@ -707,7 +710,19 @@ export function toProjectFormInitialData(project: AdminProjectDetail) {
  */
 export function revalidateProject(slug: string): void {
 	revalidateTag(PROJECTS_TAG, "max")
-	revalidateTag(projectTag(slug), "max")
+	revalidateTag(projectTag(slug), detailRevalidationProfile(true))
+}
+
+/**
+ * Drops one project's detail page at once, plus the gallery, `llms.txt`, and
+ * sitemap: for a deleted project and one named in the Revalidate panel. On a
+ * page that still exists, the next visit waits for the rebuild and has no old
+ * copy to fall back on. A project has no published flag, so a save always goes
+ * through `revalidateProject`.
+ */
+export function expireProject(slug: string): void {
+	revalidateTag(PROJECTS_TAG, "max")
+	revalidateTag(projectTag(slug), detailRevalidationProfile(false))
 }
 
 /**

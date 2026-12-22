@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { revalidateGuideSlugs } from "@/lib/db/guideRevalidation"
 import { revalidateAllGuides } from "@/lib/db/guides"
-import { revalidateAllPosts, revalidatePost } from "@/lib/db/posts"
-import { revalidateAllProjects, revalidateProject } from "@/lib/db/projects"
+import { expirePost, revalidateAllPosts } from "@/lib/db/posts"
+import { expireProject, revalidateAllProjects } from "@/lib/db/projects"
 import { POST } from "./route"
 
 vi.mock("@/lib/api/requireAdmin", async () => {
@@ -12,12 +12,12 @@ vi.mock("@/lib/api/requireAdmin", async () => {
 })
 
 vi.mock("@/lib/db/posts", () => ({
+	expirePost: vi.fn(),
 	revalidateAllPosts: vi.fn(),
-	revalidatePost: vi.fn(),
 }))
 vi.mock("@/lib/db/projects", () => ({
+	expireProject: vi.fn(),
 	revalidateAllProjects: vi.fn(),
-	revalidateProject: vi.fn(),
 }))
 vi.mock("@/lib/db/guides", () => ({
 	revalidateAllGuides: vi.fn(),
@@ -46,23 +46,32 @@ describe("POST /api/admin/revalidate", () => {
 
 		expect(response.status).toBe(200)
 		expect(vi.mocked(revalidateAllPosts)).toHaveBeenCalledTimes(1)
-		expect(vi.mocked(revalidatePost)).not.toHaveBeenCalled()
+		expect(vi.mocked(expirePost)).not.toHaveBeenCalled()
 	})
 
-	it("busts only the named posts, parsed as section/slug", async () => {
+	it("drops only the named posts, parsed as section/slug", async () => {
 		await post({ posts: ["tech/foo", "life/bar"] })
 
-		expect(vi.mocked(revalidatePost)).toHaveBeenCalledWith("tech", "foo")
-		expect(vi.mocked(revalidatePost)).toHaveBeenCalledWith("life", "bar")
-		expect(vi.mocked(revalidatePost)).toHaveBeenCalledTimes(2)
+		expect(vi.mocked(expirePost)).toHaveBeenCalledWith({
+			section: "tech",
+			slug: "foo",
+		})
+		expect(vi.mocked(expirePost)).toHaveBeenCalledWith({
+			section: "life",
+			slug: "bar",
+		})
+		expect(vi.mocked(expirePost)).toHaveBeenCalledTimes(2)
 		expect(vi.mocked(revalidateAllPosts)).not.toHaveBeenCalled()
 	})
 
 	it("skips post entries whose section is unknown and reports them", async () => {
 		const response = await post({ posts: ["garbage/foo", "tech/ok"] })
 
-		expect(vi.mocked(revalidatePost)).toHaveBeenCalledTimes(1)
-		expect(vi.mocked(revalidatePost)).toHaveBeenCalledWith("tech", "ok")
+		expect(vi.mocked(expirePost)).toHaveBeenCalledTimes(1)
+		expect(vi.mocked(expirePost)).toHaveBeenCalledWith({
+			section: "tech",
+			slug: "ok",
+		})
 		expect(await response.json()).toEqual({
 			ok: true,
 			applied: { posts: ["tech/ok"] },
@@ -81,8 +90,11 @@ describe("POST /api/admin/revalidate", () => {
 			posts: ["bare-slug", "blog/tech/nested", "tech/", "tech/ok"],
 		})
 
-		expect(vi.mocked(revalidatePost)).toHaveBeenCalledTimes(1)
-		expect(vi.mocked(revalidatePost)).toHaveBeenCalledWith("tech", "ok")
+		expect(vi.mocked(expirePost)).toHaveBeenCalledTimes(1)
+		expect(vi.mocked(expirePost)).toHaveBeenCalledWith({
+			section: "tech",
+			slug: "ok",
+		})
 
 		const body = await response.json()
 		expect(body.skipped.posts.entries).toEqual([
@@ -108,15 +120,15 @@ describe("POST /api/admin/revalidate", () => {
 		await post({ projects: "all" })
 
 		expect(vi.mocked(revalidateAllProjects)).toHaveBeenCalledTimes(1)
-		expect(vi.mocked(revalidateProject)).not.toHaveBeenCalled()
+		expect(vi.mocked(expireProject)).not.toHaveBeenCalled()
 	})
 
-	it("busts only the named projects", async () => {
+	it("drops only the named projects", async () => {
 		await post({ projects: ["capsule", "logbook"] })
 
-		expect(vi.mocked(revalidateProject)).toHaveBeenCalledWith("capsule")
-		expect(vi.mocked(revalidateProject)).toHaveBeenCalledWith("logbook")
-		expect(vi.mocked(revalidateProject)).toHaveBeenCalledTimes(2)
+		expect(vi.mocked(expireProject)).toHaveBeenCalledWith("capsule")
+		expect(vi.mocked(expireProject)).toHaveBeenCalledWith("logbook")
+		expect(vi.mocked(expireProject)).toHaveBeenCalledTimes(2)
 	})
 
 	it('busts every guide and topic page for `guides: "all"`', async () => {
@@ -149,7 +161,7 @@ describe("POST /api/admin/revalidate", () => {
 	})
 
 	it("isolates a failing resource: reports it in `errors`, keeps the rest, 207s", async () => {
-		vi.mocked(revalidateProject).mockImplementationOnce(() => {
+		vi.mocked(expireProject).mockImplementationOnce(() => {
 			throw new Error("revalidateTag unavailable")
 		})
 
@@ -164,7 +176,10 @@ describe("POST /api/admin/revalidate", () => {
 		// The bucket that succeeded is still reported — a retry would double-bust it.
 		expect(body.applied).toEqual({ posts: ["tech/ok"] })
 		expect(body.errors).toEqual({ projects: "revalidation failed" })
-		expect(vi.mocked(revalidatePost)).toHaveBeenCalledWith("tech", "ok")
+		expect(vi.mocked(expirePost)).toHaveBeenCalledWith({
+			section: "tech",
+			slug: "ok",
+		})
 	})
 
 	it("surfaces a guide-batch failure without discarding earlier successes", async () => {

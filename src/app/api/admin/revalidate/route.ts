@@ -4,8 +4,8 @@ import { parseJsonBody } from "@/lib/api/apiErrors"
 import { requireAdmin } from "@/lib/api/requireAdmin"
 import { revalidateGuideSlugs } from "@/lib/db/guideRevalidation"
 import { revalidateAllGuides } from "@/lib/db/guides"
-import { revalidateAllPosts, revalidatePost } from "@/lib/db/posts"
-import { revalidateAllProjects, revalidateProject } from "@/lib/db/projects"
+import { expirePost, revalidateAllPosts } from "@/lib/db/posts"
+import { expireProject, revalidateAllProjects } from "@/lib/db/projects"
 import { isValidSection } from "@/lib/db/sections"
 
 const TAG = "[api:admin:revalidate]"
@@ -16,6 +16,11 @@ const TAG = "[api:admin:revalidate]"
 // reports here to refresh exactly those pages. `"all"` is the sledgehammer
 // fallback (every detail page of that type); an array is the precise path —
 // posts as `section/slug`, projects as bare slugs.
+//
+// The two differ in more than reach. A named page is dropped at once, so naming
+// one that was removed clears it. `"all"` only marks pages stale, so a removed
+// page that is still cached survives it: dropping every page together would
+// leave the whole site with no old copies to serve if the database fails.
 const bodySchema = z
 	.object({
 		posts: z.union([z.literal("all"), z.array(z.string().min(1))]).optional(),
@@ -73,7 +78,7 @@ function applyPostsRevalidation(posts: Selection): Outcome {
 		const parts = entry.split("/")
 
 		if (parts.length === 2 && isValidSection(parts[0]) && parts[1]) {
-			revalidatePost(parts[0], parts[1])
+			expirePost({ section: parts[0], slug: parts[1] })
 			applied.push(entry)
 		} else {
 			skipped.push(entry)
@@ -97,7 +102,7 @@ function applyProjectsRevalidation(projects: Selection): Outcome {
 	}
 
 	for (const slug of projects) {
-		revalidateProject(slug)
+		expireProject(slug)
 	}
 
 	return { applied: projects, skipped: null }

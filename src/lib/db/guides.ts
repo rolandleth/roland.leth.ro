@@ -1,7 +1,10 @@
 import { revalidateTag, unstable_cache } from "next/cache"
 import { cache } from "react"
 import { createBoundedWrapperCache } from "@/lib/db/boundedCache"
-import { wrapNullableDetail } from "@/lib/db/cacheMiss"
+import {
+	detailRevalidationProfile,
+	wrapNullableDetail,
+} from "@/lib/db/cacheMiss"
 import { prisma } from "@/lib/db/db"
 import {
 	compareGuides,
@@ -663,33 +666,70 @@ export function revalidateGuideTopicHubs(
 	return [...topicSlugs]
 }
 
-/** One guide's detail page plus the aggregates. Leaves sibling guide pages alone. */
-export function revalidateGuide(slug: string): void {
-	revalidateTag(guideTag(slug), "max")
+/** What a bust of one guide's or one topic's own page needs from its row. */
+export interface GuidePageRef {
+	slug: string
+	published: boolean
+}
+
+/**
+ * One guide's detail page plus the aggregates. Leaves sibling guide pages alone.
+ *
+ * For a row that was just written. An unpublished one has no page, so its old
+ * copy is dropped at once. For a guide with no row to pass, use `expireGuide`.
+ */
+export function revalidateGuide(guide: GuidePageRef): void {
+	revalidateTag(
+		guideTag(guide.slug),
+		detailRevalidationProfile(guide.published)
+	)
 	revalidateGuides()
 }
 
 /**
- * One topic's hub page plus the aggregates. `guideSlugs` are the guides in that
+ * Drops one guide's detail page at once, plus the aggregates: for a deleted
+ * guide, the URL a renamed one left, and a guide named in the Revalidate panel.
+ * On a page that still exists, the next visit waits for the rebuild and has no
+ * old copy to fall back on.
+ */
+export function expireGuide(slug: string): void {
+	revalidateGuide({ slug, published: false })
+}
+
+/**
+ * One topic's hub page plus the aggregates. `guides` are the guides in that
  * topic: their detail pages render the parent link, which appears or disappears
  * with the topic's publish state, so they have to be busted alongside the hub.
- * Callers pass the topic's current guide slugs; an empty list is correct for a
- * topic with none.
+ * Callers pass the topic's current guides; an empty list is correct for a topic
+ * with none.
  *
- * For a topic whose own state changed. When only its listing is stale because a
- * guide inside it came due, `revalidateGuideTopicHubs` is the narrower one.
+ * For a topic row that was just written, or whose list changed; an unpublished
+ * one has no page, so its old copy is dropped at once. For a topic with no row
+ * to pass, use `expireGuideTopic`. When only its listing is stale because a guide
+ * inside it came due, `revalidateGuideTopicHubs` is the narrower one.
  */
 export function revalidateGuideTopic(
-	slug: string,
-	guideSlugs: readonly string[] = []
+	topic: GuidePageRef,
+	guides: readonly GuidePageRef[] = []
 ): void {
-	revalidateTag(guideTopicTag(slug), "max")
+	revalidateTag(
+		guideTopicTag(topic.slug),
+		detailRevalidationProfile(topic.published)
+	)
 
-	for (const guideSlug of guideSlugs) {
-		revalidateTag(guideTag(guideSlug), "max")
+	for (const guide of guides) {
+		revalidateTag(
+			guideTag(guide.slug),
+			detailRevalidationProfile(guide.published)
+		)
 	}
 
 	revalidateGuides()
+}
+
+/** `expireGuide`, for a topic's hub page. */
+export function expireGuideTopic(slug: string): void {
+	revalidateGuideTopic({ slug, published: false })
 }
 
 /**

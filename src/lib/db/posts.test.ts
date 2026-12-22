@@ -4,6 +4,7 @@ import { Post } from "@/generated/prisma/client"
 import { prisma } from "@/lib/db/db"
 import {
 	bySection,
+	expirePost,
 	findPostsBecameLive,
 	feedTag,
 	getAllPublishedPostSlugs,
@@ -14,6 +15,7 @@ import {
 	loadPostForAdmin,
 	loadPostResolution,
 	loadPostRowResolution,
+	revalidatePost,
 	revalidatePostDetails,
 	revalidatePostSection,
 	searchPosts,
@@ -1161,6 +1163,41 @@ describe("findPostsBecameLive", () => {
 		const where = vi.mocked(prisma.post.findMany).mock.calls[0][0]?.where
 
 		expect(where).not.toHaveProperty("section")
+	})
+})
+
+// #endregion
+
+// #region revalidatePost and expirePost
+
+describe("revalidatePost", () => {
+	beforeEach(() => {
+		vi.mocked(revalidateTag).mockClear()
+	})
+
+	it("busts the post's own page plus the section aggregates", () => {
+		revalidatePost({ section: "tech", slug: "one", published: true })
+
+		expect(revalidateTag).toHaveBeenCalledWith("post-tech-one", "max")
+		expect(revalidateTag).toHaveBeenCalledWith("blog-tech", "max")
+	})
+
+	it("drops an unpublished post's page at once, but not the aggregates", () => {
+		revalidatePost({ section: "tech", slug: "one", published: false })
+
+		expect(revalidateTag).toHaveBeenCalledWith("post-tech-one", { expire: 0 })
+		expect(revalidateTag).toHaveBeenCalledWith("blog-tech", "max")
+	})
+})
+
+describe("expirePost", () => {
+	it("drops the post's page at once and refreshes the aggregates", () => {
+		vi.mocked(revalidateTag).mockClear()
+
+		expirePost({ section: "life", slug: "two" })
+
+		expect(revalidateTag).toHaveBeenCalledWith("post-life-two", { expire: 0 })
+		expect(revalidateTag).toHaveBeenCalledWith("blog-life", "max")
 	})
 })
 
