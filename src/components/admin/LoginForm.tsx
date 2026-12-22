@@ -14,7 +14,7 @@ export default function LoginForm() {
 	const [isSubmitting, setIsSubmitting] = useState(false)
 
 	// Mirror the abort discipline used by `useAdminResource` and the inline
-	// admin mutations (`IsFeaturedToggle`, `ImageUpload`, `ProjectSortOrderInput`):
+	// admin mutations (`BooleanFlagToggle`, `ImageUpload`, `ProjectSortOrderInput`):
 	// cancel any in-flight login on unmount so a navigation away mid-POST
 	// doesn't leave a dangling request, and a second submit supersedes the first.
 	const abortRef = useRef<AbortController | null>(null)

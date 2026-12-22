@@ -76,11 +76,6 @@ export default function PostForm({ initialData }: Props) {
 			id: initialData?.id ?? null,
 		})
 
-	// Single state object so a partial-update setter (`setField`) can stand in
-	// for the seven individual `useState` setters this form used to carry. The
-	// callback identity is stable across renders (no value/closure dependency)
-	// so the heavy children — `MarkdownEditor`, `ImageUpload` — get the same
-	// `onChange` reference on every render.
 	const { state, setField, setState, isDirty } = useFormState<FormState>({
 		title: initialData?.title ?? "",
 		slug: initialData?.slug ?? "",

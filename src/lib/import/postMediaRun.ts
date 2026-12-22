@@ -479,9 +479,9 @@ export async function prunePostMedia(options: {
  * the blobs it no longer names and no other post names go (`prunePostMedia`),
  * or on a dry run are only reported.
  *
- * Lists the store only when there is a post to sweep. The listing is
- * best-effort: none (no token, `getListing` null) or a failed one skips the
- * sweep with a warning, and a post whose sweep fails warns and the next one
+ * Lists the store only when there is a post to sweep. Without a token
+ * (`getListing` null) there is no sweep and no warning. A failed listing skips
+ * the sweep with a warning, and a post whose sweep fails warns and the next one
  * goes on. The rows are already written, and an orphan costs storage, not
  * correctness.
  *

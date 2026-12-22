@@ -20,8 +20,6 @@ export const metadata: Metadata = buildPageMetadata({
  * The `/guides` index. Deliberately not in the header nav — guides are reached
  * by search, by direct link, and from the project pages they support; this page
  * and the footer link to it are the discoverability floor, not the front door.
- *
- * A static route, so it wins over the `[slug]` legacy catch-all with no conflict.
  */
 export default async function GuidesPage() {
 	const overview = await getGuidesOverview()

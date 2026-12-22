@@ -2,8 +2,8 @@ import { getSiteUrl } from "@/lib/auth/env"
 import type { MetadataRoute } from "next"
 
 export default async function robots(): Promise<MetadataRoute.Robots> {
-	// Canonical origin, resolved from forwarded headers the same way `sitemap.ts`
-	// and the Atom feed do, so the `Sitemap:` line always points at the live host.
+	// The canonical origin from the environment, as in `sitemap.ts` and the Atom
+	// feed, so a preview deploy still names the live site's sitemap.
 	const base = getSiteUrl()
 
 	// One allow-all rule, by design. The project landing pages are the apps'
@@ -20,7 +20,7 @@ export default async function robots(): Promise<MetadataRoute.Robots> {
 	// edge (Vercel / Cloudflare), not here.
 	//
 	// `/api/` is the only disallowed path — internal endpoints, not content. The
-	// public RSS feed lives under `/api/feed/` (the `/feed` URL 301s into it), so
+	// public RSS feed lives under `/api/feed/` (the `/feed` URL redirects to it), so
 	// it's re-allowed; the longer `Allow` wins over the shorter `Disallow` for
 	// those paths in every major crawler. Admin and auth routes are deliberately
 	// NOT listed: auth already blocks crawlers, and naming a path in robots.txt

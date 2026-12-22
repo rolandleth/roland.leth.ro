@@ -490,7 +490,7 @@ export async function getPostBySlug(
 /**
  * Request-scoped dedupe for the admin edit page, where `generateMetadata` and
  * the page body both need the full row (including drafts). Unlike the public
- * `loadPost`, this hits the DB directly without tag-based caching.
+ * loaders, this hits the DB directly without tag-based caching.
  */
 export const loadPostForAdmin = cache(async (id: number) =>
 	prisma.post.findUnique({ where: { id } })
@@ -728,7 +728,7 @@ export interface PostRef {
  *
  * The comparison is a lexicographic string compare, which matches chronological
  * order for the fixed-width zero-padded `yyyy-MM-dd-HHmm` format (the invariant
- * `isScheduled` documents). Both bounds come from `currentDatetimeString`, so
+ * `isFutureDatetime` documents). Both bounds come from `currentDatetimeString`, so
  * they share its local-time frame.
  *
  * Callers should pass a window WIDER than the cron interval. Overlap costs one
@@ -820,7 +820,7 @@ export function revalidatePostDetails(posts: PostRef[]): void {
 
 /**
  * Invalidates every post detail page (via the shared `post-pages` tag) plus the
- * section aggregates. `post-pages` rides only on `loadPost`, and only this
+ * section aggregates. `post-pages` rides only on `fetchPostRow`, and only this
  * "revalidate everything" path busts it — the per-edit aggregate refresh does
  * not, so editing one post never regenerates the rest.
  */

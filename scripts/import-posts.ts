@@ -8,9 +8,9 @@
 //   yarn db:import-posts ../blog/tech --last=0        # every file, not the newest 10
 //
 // Reads only the folder's direct `*.md` files — a `drafts/` subfolder never
-// imports. The filename carries datetime + title (same convention as the admin
-// bulk picker); a first line equal to the title is stripped from the body (the
-// content repo keeps the title as the file's first line).
+// imports. The datetime comes from the filename and the title from the file's
+// `title:` frontmatter, as in the admin's bulk upload; the filename's own title
+// text is only for reading a folder listing.
 //
 // A run acts on the 10 newest files by filename datetime, the edit window;
 // `--last=<n>` changes the count and `--last=0` takes every file. The whole
@@ -55,8 +55,8 @@
 // Unchanged files plan zero writes, so re-runs are idempotent.
 //
 // Direct Prisma writes: this deliberately skips the admin API, so it cannot
-// bust the site's caches. After a run with writes, hit "Revalidate caches" in
-// the admin nav so the changes surface.
+// bust the site's caches. After a run with writes, paste the printed posts into
+// the admin dashboard's Revalidate panel so the changes surface.
 //
 // Targets prod by running with prod credentials (DATABASE_URL) in `.env`, the
 // one file the scripts load; see `SCRIPT_CREDENTIALS_HINT`. Always `--dry-run`

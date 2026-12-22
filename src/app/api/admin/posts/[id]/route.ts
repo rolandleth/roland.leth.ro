@@ -93,13 +93,9 @@ export async function PUT(
 	}
 	const data: PostUpdatePayload = { ...rest }
 
-	// The slug is deliberately NOT re-derived from the title. It's the post's
-	// permanent public identity: derived from the title once at creation, then
-	// frozen. A title edit used to move it, which silently moved the URL of an
-	// indexed post — the exact failure `postImport.ts` avoids by treating the
-	// file's `slug:` frontmatter as the source of truth. The two write paths now
-	// agree. `postUpdateSchema` carries no `slug` key either, so nothing here can
-	// write the column.
+	// A title edit doesn't touch the slug. The slug is authored once, at creation,
+	// and is the post's permanent URL; `postUpdateSchema` has no `slug` key, so
+	// nothing here can write the column.
 	if (title != null) {
 		data.title = title
 	}

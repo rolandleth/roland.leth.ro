@@ -12,8 +12,8 @@ import type { PostDetail } from "@/lib/db/posts"
  * Builds `BlogPosting` JSON-LD for a blog post. `datePublished` comes from the
  * stored `datetime` (omitted only if it can't be parsed); `dateModified` from
  * `updatedAt`, which `unstable_cache` may hand back as an ISO string rather than
- * a `Date`, so it's normalized through `new Date(...)`. `image` is included only
- * when the post has one. These are the freshness and authorship signals Google
+ * a `Date`, so it's normalized through `new Date(...)`. `image` is always set:
+ * the post's own, or the site card. These are the freshness and authorship signals Google
  * article results and AI answer engines lean on. `base` is the site origin from
  * `getSiteUrl()`, passed in so the builder stays pure.
  */

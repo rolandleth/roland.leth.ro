@@ -46,9 +46,8 @@ export async function POST(request: Request): Promise<NextResponse> {
 		)
 	}
 
-	// Audit trail so a manual trigger is distinguishable from the scheduled
-	// cron in the logs (the cron route doesn't emit a success line; if it
-	// ever starts, both lines together answer "who wrote this timestamp").
+	// The scheduled ping logs the same line under its own tag, so the tag says
+	// who wrote a given timestamp.
 	// eslint-disable-next-line no-console
 	console.info("[api:admin:keepalive] success", { value: result.value })
 

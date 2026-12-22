@@ -1,9 +1,8 @@
 import { describe, expect, it } from "vitest"
 import { RESUME_PATH, RESUME_REDIRECT } from "@/lib/routing/resumeRedirect"
 
-// Blob store hosts are a lowercase alphanumeric store ID under this domain. The
-// `STORE_ID` placeholder fails it on purpose, so a missing real URL shows up
-// here before it ships a broken résumé link.
+// Blob store hosts are a lowercase alphanumeric store ID under this domain, so a
+// mistyped or placeholder URL fails here before it ships a broken résumé link.
 const BLOB_STORE_HOST = /^[a-z0-9]+\.public\.blob\.vercel-storage\.com$/
 
 // #region Résumé redirect

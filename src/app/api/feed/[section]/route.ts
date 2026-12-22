@@ -196,7 +196,7 @@ export async function GET(
 	// stays pinned to the original `/api/feed/:section` URL — changing it would
 	// orphan every existing subscription. `rel="self"` is the *current* retrieval
 	// location, so it points at the canonical pretty URL that autodiscovery and
-	// the middleware rewrite expose; readers converge onto it over time.
+	// the rewrite in `legacyRoutes.ts` expose; readers converge onto it over time.
 	const feedId = `${SITE_URL}/api/feed/${section}`
 	const feedSelfUrl = `${SITE_URL}${feedPathForSection(section)}`
 	const blogUrl = `${SITE_URL}/blog/${section}`

@@ -14,7 +14,7 @@ export const FEED_AUTHOR_NAME = "Roland Leth"
 /**
  * Canonical, content-shaped feed URL for a section (path only — callers resolve
  * it against `metadataBase`, or prefix the origin for the Atom `rel="self"`).
- * The middleware rewrites it to `/api/feed/:section`.
+ * A rewrite in `legacyRoutes.ts` serves it from `/api/feed/:section`.
  */
 export function feedPathForSection(section: Section): string {
 	return `/blog/${section}/feed.xml`
