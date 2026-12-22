@@ -1,6 +1,7 @@
 import { Inter, JetBrains_Mono, Newsreader } from "next/font/google"
 import ClientAnalytics from "@/components/ClientAnalytics"
 import Footer from "@/components/Footer"
+import HashHistorySync from "@/components/HashHistorySync"
 import Header from "@/components/Header"
 import MotionPreferences from "@/components/MotionPreferences"
 import NavigationTypeTracker from "@/components/NavigationTypeTracker"
@@ -118,6 +119,7 @@ export default function RootLayout({
 				<MotionPreferences>
 					<ThemeProvider>
 						<NavigationTypeTracker />
+						<HashHistorySync />
 						<Header />
 						{/* Single document `<main>` lives here so the skip link targets
 							the actual landmark. Pages render their content as plain

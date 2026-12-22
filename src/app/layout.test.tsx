@@ -1,5 +1,6 @@
 import { isValidElement } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
+import HashHistorySync from "@/components/HashHistorySync"
 import MotionPreferences from "@/components/MotionPreferences"
 import ThemeProvider from "@/components/ThemeProvider"
 import { NO_SCRIPT_FADE_RULE } from "@/lib/client/motion"
@@ -151,6 +152,16 @@ describe("root layout providers", () => {
 			: null
 
 		expect(nested).not.toBeNull()
+	})
+})
+
+describe("root layout navigation", () => {
+	// Every page can hold a plain hash link (the skip link is on all of them), so
+	// the listener has to be mounted once, for the whole site.
+	it("mounts the hash history sync on every page", () => {
+		const tree = RootLayout({ children: <div /> })
+
+		expect(findElement(tree, HashHistorySync)).not.toBeNull()
 	})
 })
 
