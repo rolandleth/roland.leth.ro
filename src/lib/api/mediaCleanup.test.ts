@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { prisma } from "@/lib/db/db"
 import { blobStore } from "@/lib/import/blobStore"
 import { FAKE_STORE_ORIGIN } from "@/test/blobStore"
@@ -55,7 +55,67 @@ beforeEach(() => {
 	otherPostBodies()
 	vi.spyOn(console, "info").mockImplementation(() => undefined)
 	vi.spyOn(console, "warn").mockImplementation(() => undefined)
+	vi.stubEnv("DATABASE_URL", "postgres://app:key@db.example.com:5432/site")
 })
+
+afterEach(() => {
+	vi.unstubAllEnvs()
+})
+
+// #region Local database
+
+describe("on a local database", () => {
+	// The dev server shares the Blob store with production, so a post or project
+	// deleted locally still has its media on the live page.
+	const shot = listed("posts/tech/my-post/aaaa-shot.png")
+	const icon = listed("projects/reckon/aaaa-icon.png")
+
+	beforeEach(() => {
+		vi.stubEnv("DATABASE_URL", "postgres://localhost:5432/site_dev")
+		holdInStore([shot, icon])
+	})
+
+	it("keeps a deleted post's media, and says so", async () => {
+		await cleanUpPostMedia(
+			{ section: "tech", slug: "my-post", body: `![Shot](${shot.url})` },
+			POST_TAG
+		)
+
+		expect(blobStore.del).not.toHaveBeenCalled()
+		expect(console.info).toHaveBeenCalledExactlyOnceWith(
+			`${POST_TAG} media kept: the database is local`,
+			{ section: "tech", slug: "my-post" }
+		)
+	})
+
+	it("keeps a deleted project's media, and says so", async () => {
+		await cleanUpProjectMedia("reckon", PROJECT_TAG)
+
+		expect(blobStore.del).not.toHaveBeenCalled()
+		expect(console.info).toHaveBeenCalledExactlyOnceWith(
+			`${PROJECT_TAG} media kept: the database is local`,
+			{ slug: "reckon" }
+		)
+	})
+})
+
+it("deletes nothing and warns when the environment can't be read", async () => {
+	// The row is already gone, so the cleanup must not fail the request.
+	vi.stubEnv("DATABASE_URL", "")
+	holdInStore([listed("projects/reckon/aaaa-icon.png")])
+
+	await expect(
+		cleanUpProjectMedia("reckon", PROJECT_TAG)
+	).resolves.toBeUndefined()
+
+	expect(blobStore.del).not.toHaveBeenCalled()
+	expect(console.warn).toHaveBeenCalledWith(
+		`${PROJECT_TAG} media cleanup failed`,
+		expect.objectContaining({ slug: "reckon" })
+	)
+})
+
+// #endregion
 
 // #region Posts
 

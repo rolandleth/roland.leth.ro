@@ -7,6 +7,8 @@
 // handled here: `yarn blob:prune-uploads` sweeps those once nothing references
 // them.
 
+import { getDatabaseUrl } from "@/lib/auth/env"
+import { isLocalDatabaseUrl } from "@/lib/db/databaseUrl"
 import { prisma } from "@/lib/db/db"
 import { namedByOtherPosts } from "@/lib/db/postMediaReferences"
 import { blobStore } from "@/lib/import/blobStore"
@@ -56,6 +58,9 @@ export async function cleanUpProjectMedia(
  * Runs one cleanup and logs its outcome: how many blobs went, or why it
  * failed. Silent when there was nothing to delete, the usual case.
  *
+ * On a local database nothing is deleted: the dev server shares the store with
+ * production, where the post or project can still be live.
+ *
  * A failure says how far the delete got when it can (a `BlobDeleteError`
  * carries the split: the blobs gone and the ones that may remain), and carries
  * the stack, since the per-blob lines are silenced here.
@@ -66,6 +71,13 @@ async function runCleanup(
 	deleteMedia: () => Promise<number>
 ): Promise<void> {
 	try {
+		if (isLocalDatabaseUrl(getDatabaseUrl())) {
+			// eslint-disable-next-line no-console
+			console.info(`${tag} media kept: the database is local`, context)
+
+			return
+		}
+
 		const count = await deleteMedia()
 
 		if (count > 0) {

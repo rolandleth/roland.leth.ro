@@ -186,6 +186,15 @@ Dry run first; `blob:prune-uploads` deletes permanently. It prints the database
 and blob store it targets before anything else, and `--apply` refuses when the
 uploads it would delete outnumber the ones the database references.
 
+Development and production share one Blob store, so nothing deletes from it while
+`DATABASE_URL` points at this machine (`src/lib/db/databaseUrl.ts`): a local
+database can't tell which files production's pages still use. The imports keep
+old media and say so, an admin delete keeps the row's media, and
+`blob:prune-uploads` refuses, on a dry run too. What a local run leaves behind
+goes with the next production import that writes the same post or project. The
+check reads only the host, so a remote database that isn't production's still
+deletes. Both media imports print the database they target on their second line.
+
 There are no migrations. Schema changes go through `db:push`, and there is no
 `prisma/migrations` folder. `db:push` can't tell a rename from a drop plus an add,
 so it would drop a renamed column's data: rename by hand with `ALTER TABLE … RENAME
@@ -220,7 +229,8 @@ A file gets its URL one of three ways:
   its content, and stores the body with the Blob URL. The file keeps the relative
   path, so an editor's preview still finds it. Only posts the run writes upload
   anything, a re-run reuses what is stored, and after the write the blobs a post
-  no longer names are deleted. A post with a missing or unsupported media file
+  no longer names are deleted (never from a local database; see "Commands"
+  above). A post with a missing or unsupported media file
   is skipped whole, as is a path with `..` in it. The admin bulk upload gets only
   the `.md` file, so it skips a post that references local media.
 - **Admin.** The post form's "Upload video" button sends the file from the
@@ -240,7 +250,8 @@ downloads the file. The CSP allows media from `'self'` and the Blob host
 
 Deleting a post or a project in the admin also deletes the media the import
 scripts uploaded for it: everything under `posts/<section>/<slug>/` or
-`projects/<slug>/` (`src/lib/api/mediaCleanup.ts`). A post whose section was
+`projects/<slug>/` (`src/lib/api/mediaCleanup.ts`), except on a local database,
+where the media stays. A post whose section was
 changed after its import has its media under the old section, where only the
 blobs its body names are deleted, because that prefix can belong to another
 post with the same slug. Before any post media delete, here and in the import's

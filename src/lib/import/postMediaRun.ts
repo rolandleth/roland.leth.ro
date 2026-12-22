@@ -11,6 +11,7 @@ import {
 	listBlobs,
 	type ListedBlob,
 	type LoadedImage,
+	LOCAL_DATABASE_KEEPS_FILES,
 	type Logger,
 	type StoredBlob,
 	storedBlobsByKey,
@@ -484,8 +485,13 @@ export async function prunePostMedia(options: {
  * goes on. The rows are already written, and an orphan costs storage, not
  * correctness.
  *
+ * Skipped with a line on a local database, on a dry run too: the cross-post
+ * check asks that database, which can't see what production's posts name.
+ *
  * @param namedElsewhereFor The cross-post check for one post, leaving that
  *   post out of it (`namedByOtherPosts`).
+ * @param isLocalDatabase Whether the rows went to a database on this machine
+ *   (`isLocalDatabaseUrl`).
  */
 export async function sweepWrittenPostMedia(options: {
 	store: Pick<BlobStore, "del">
@@ -493,6 +499,7 @@ export async function sweepWrittenPostMedia(options: {
 	getListing: (() => Promise<ListedBlob[]>) | null
 	section: Section
 	namedElsewhereFor: (slug: string) => NamedElsewhere
+	isLocalDatabase: boolean
 	isDryRun: boolean
 	log: Logger
 	warn: Logger
@@ -501,6 +508,12 @@ export async function sweepWrittenPostMedia(options: {
 		options
 
 	if (bodyBySlug.size === 0 || getListing == null) {
+		return
+	}
+
+	if (options.isLocalDatabase) {
+		log(LOCAL_DATABASE_KEEPS_FILES)
+
 		return
 	}
 

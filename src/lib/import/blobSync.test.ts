@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest"
-import { makeStore } from "@/test/blobStore"
+import { makeStore, makeStoreHolding } from "@/test/blobStore"
 import {
 	type BlobListPage,
 	deleteBlobs,
@@ -10,6 +10,7 @@ import {
 	type LoadedImage,
 	pruneOrphans,
 	type StoredBlob,
+	sweepProjectImages,
 	syncImages,
 } from "./blobSync"
 
@@ -424,6 +425,78 @@ describe("pruneOrphans", () => {
 		// 50 per call: 50 + 50 + 20.
 		expect(store.del).toHaveBeenCalledTimes(3)
 		expect(vi.mocked(store.del).mock.calls[2][0]).toHaveLength(20)
+	})
+})
+
+// #endregion
+
+// #region sweepProjectImages
+
+describe("sweepProjectImages", () => {
+	const kept = listed("projects/r/new-shot.png", "https://s/new-shot")
+	const old = listed("projects/r/old-shot.png", "https://s/old-shot")
+
+	function sweep(
+		overrides: Partial<Parameters<typeof sweepProjectImages>[0]> = {}
+	) {
+		const options = {
+			store: makeStoreHolding([kept, old]),
+			slug: "r",
+			referencedUrls: new Set([kept.url]),
+			isLocalDatabase: false,
+			log: vi.fn(),
+			warn: vi.fn(),
+			...overrides,
+		}
+
+		return { options, done: sweepProjectImages(options) }
+	}
+
+	it("deletes what the imported project no longer references, and says how many", async () => {
+		const { options, done } = sweep()
+		await done
+
+		expect(vi.mocked(options.store.del).mock.calls).toEqual([[[old.url]]])
+		expect(options.log).toHaveBeenLastCalledWith(
+			"  · pruned 1 orphaned blob(s)"
+		)
+	})
+
+	it("says nothing when there is nothing to delete", async () => {
+		const { options, done } = sweep({
+			referencedUrls: new Set([kept.url, old.url]),
+		})
+		await done
+
+		expect(options.store.del).not.toHaveBeenCalled()
+		expect(options.log).not.toHaveBeenCalled()
+	})
+
+	it("deletes nothing on a local database, and says so", async () => {
+		// A screenshot replaced in a local test import: production's page still
+		// shows the old one until the production import runs.
+		const { options, done } = sweep({ isLocalDatabase: true })
+		await done
+
+		expect(options.store.del).not.toHaveBeenCalled()
+		expect(options.log).toHaveBeenCalledExactlyOnceWith(
+			expect.stringContaining("the database is local")
+		)
+	})
+
+	it("warns instead of failing the import when the sweep fails", async () => {
+		const { options, done } = sweep({
+			store: makeStore({
+				list: vi.fn(async () => {
+					throw new Error("list down")
+				}),
+			}),
+		})
+
+		await expect(done).resolves.toBeUndefined()
+		expect(options.warn).toHaveBeenCalledWith(
+			"  ! couldn't prune orphaned blobs for r (list down); they remain in the store"
+		)
 	})
 })
 

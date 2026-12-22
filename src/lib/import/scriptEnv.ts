@@ -3,6 +3,8 @@
 // writes, and a bare pull takes the Development values anyway. Every "not set"
 // message names the file the scripts read and the command that fills it.
 
+import { isLocalDatabaseUrl } from "@/lib/db/databaseUrl"
+
 /** Where a script's credentials come from, appended to every "not set" message. */
 export const SCRIPT_CREDENTIALS_HINT =
 	"Scripts read `.env`; put production credentials there (`vercel env pull .env --environment=production`)."
@@ -39,4 +41,29 @@ export function describeDatabaseUrl(connectionString: string): string | null {
 	const database = url.pathname === "/" ? "" : url.pathname
 
 	return `${user}${url.host}${database}`
+}
+
+export interface ScriptDatabase {
+	/** The database's name for the terminal, or why there is none to name. */
+	target: string
+	/** Whether it's on this machine. Such a run must not delete from the store. */
+	isLocal: boolean
+}
+
+/**
+ * The database `DATABASE_URL` points a script at. Unset or unreadable counts as
+ * local (`isLocalDatabaseUrl`), so it can't lead to a delete.
+ */
+export function readScriptDatabase(): ScriptDatabase {
+	const connectionString = readScriptEnv("DATABASE_URL")
+
+	if (connectionString == null) {
+		return { target: "(DATABASE_URL is not set)", isLocal: true }
+	}
+
+	return {
+		target:
+			describeDatabaseUrl(connectionString) ?? "(DATABASE_URL isn't a URL)",
+		isLocal: isLocalDatabaseUrl(connectionString),
+	}
 }
