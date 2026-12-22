@@ -142,6 +142,29 @@ export interface ExistingGuide {
 	publishedAt: Date | null
 }
 
+/** What the database holds that a plan has to respect. */
+export interface ExistingGuideContent {
+	/** The stored topics among the batch's topic slugs. */
+	topicsBySlug: ReadonlyMap<string, ExistingTopic>
+	/** The stored guides among the batch's guide slugs. */
+	guidesBySlug: ReadonlyMap<string, ExistingGuide>
+	/**
+	 * The batch's guide slugs that a stored topic already has. Guides and topics
+	 * share `/guides/:slug`, and Postgres has no unique constraint across two
+	 * tables, so the plan is what keeps the slugs apart.
+	 */
+	slugsOwnedByTopics: ReadonlySet<string>
+	/** The batch's topic slugs that a stored guide already has. */
+	slugsOwnedByGuides: ReadonlySet<string>
+	/**
+	 * The slugs of the stored guides under each of the batch's topics, the ones
+	 * with no file in the folder included.
+	 */
+	guideSlugsByTopic: ReadonlyMap<string, readonly string[]>
+	/** Every stored project's slug: `projectSlug` is not a foreign key. */
+	projectSlugs: ReadonlySet<string>
+}
+
 export interface PlannedTopicCreate {
 	relativePath: string
 	slug: string
@@ -156,6 +179,15 @@ export interface PlannedTopicUpdate {
 	id: number
 	slug: string
 	data: Partial<Omit<PlannedTopicCreate, "relativePath" | "slug">>
+	/** The stored guides under the topic; their pages show its title. */
+	guideSlugs: readonly string[]
+	/**
+	 * The guides that take the topic's new project because no update of their own
+	 * does it: a guide's project has to match its topic's. Empty when the project
+	 * doesn't change. A guide the run also updates is left out, since its own
+	 * update carries the right project, and it may be leaving this topic.
+	 */
+	projectCascade: readonly string[]
 }
 
 export interface PlannedGuideCreate {
@@ -177,6 +209,8 @@ export interface PlannedGuideUpdate {
 	id: number
 	slug: string
 	topicFolder: string | null
+	/** The topic the guide leaves, or null when it stays or had none. */
+	previousTopicSlug: string | null
 	data: {
 		title?: string
 		description?: string
@@ -519,13 +553,19 @@ function bodyLinksToProject(body: string, projectSlug: string): boolean {
 
 // #region planning
 
+/** A topic update before the plan knows which guides the run updates too. */
+type TopicFieldUpdate = Omit<
+	PlannedTopicUpdate,
+	"guideSlugs" | "projectCascade"
+>
+
 function planTopic(
 	topic: ParsedTopic,
 	existing: ExistingTopic | undefined,
 	overwrite: boolean
 ):
 	| { kind: "create"; create: PlannedTopicCreate }
-	| { kind: "update"; update: PlannedTopicUpdate }
+	| { kind: "update"; update: TopicFieldUpdate }
 	| { kind: "skip"; reason: string } {
 	if (existing == null) {
 		return {
@@ -672,9 +712,111 @@ function planGuide(
 			id: existing.id,
 			slug: guide.slug,
 			topicFolder: guide.topicFolder,
+			previousTopicSlug: isTopicChanged ? existing.topicSlug : null,
 			data,
 		},
 	}
+}
+
+/** The topic a folder's guides join, as it stands once the run is done. */
+interface TargetTopic {
+	slug: string
+	projectSlug: string | null
+}
+
+const TOPIC_SKIPPED_REASON =
+	"Its folder's topic was skipped, so there's no topic to join"
+
+function unknownProjectReason(
+	projectSlug: string | null,
+	known: ReadonlySet<string>
+): string | null {
+	return projectSlug == null || known.has(projectSlug)
+		? null
+		: `Unknown project: ${projectSlug}`
+}
+
+/**
+ * Plans the batch's topics, and says which topic each folder's guides join. A
+ * folder is missing from `targetByFolder` when its topic can't be written, so
+ * its guides are skipped too: written without it, a new guide would land
+ * ungrouped and an overwritten one would lose the topic it has.
+ */
+function planTopics(
+	topics: readonly ParsedTopic[],
+	existing: ExistingGuideContent,
+	overwrite: boolean
+): {
+	creates: PlannedTopicCreate[]
+	updates: TopicFieldUpdate[]
+	skipped: SkippedFile[]
+	targetByFolder: Map<string, TargetTopic>
+} {
+	const creates: PlannedTopicCreate[] = []
+	const updates: TopicFieldUpdate[] = []
+	const skipped: SkippedFile[] = []
+	const targetByFolder = new Map<string, TargetTopic>()
+
+	for (const topic of topics) {
+		const { relativePath, slug } = topic
+
+		if (existing.slugsOwnedByGuides.has(slug)) {
+			skipped.push({
+				relativePath,
+				reason: `Slug "${slug}" already belongs to a guide`,
+			})
+			continue
+		}
+
+		const stored = existing.topicsBySlug.get(slug)
+		const step = planTopic(topic, stored, overwrite)
+
+		if (step.kind === "skip") {
+			skipped.push({ relativePath, reason: step.reason })
+			// The run leaves the stored topic as it is, so its guides follow the
+			// stored project, which the file's can differ from.
+			targetByFolder.set(topic.folder, {
+				slug,
+				projectSlug: (stored ?? topic).projectSlug,
+			})
+			continue
+		}
+
+		const projectProblem = unknownProjectReason(
+			topic.projectSlug,
+			existing.projectSlugs
+		)
+
+		if (projectProblem != null) {
+			skipped.push({ relativePath, reason: projectProblem })
+			continue
+		}
+
+		if (step.kind === "create") {
+			creates.push(step.create)
+		} else {
+			updates.push(step.update)
+		}
+
+		targetByFolder.set(topic.folder, { slug, projectSlug: topic.projectSlug })
+	}
+
+	return { creates, updates, skipped, targetByFolder }
+}
+
+/** Why a guide can't be written whatever its content, or null when it can. */
+function guideBlockedReason(
+	guide: ParsedGuide,
+	target: TargetTopic | null,
+	slugsOwnedByTopics: ReadonlySet<string>
+): string | null {
+	if (slugsOwnedByTopics.has(guide.slug)) {
+		return `Slug "${guide.slug}" already belongs to a topic`
+	}
+
+	return guide.topicFolder != null && target == null
+		? TOPIC_SKIPPED_REASON
+		: null
 }
 
 /**
@@ -686,74 +828,115 @@ function planGuide(
  * A guide's target topic (its folder → slug) is compared against its current
  * topic slug so a pure move re-groups even with unchanged content; the shell
  * resolves `topicFolder` to a `topicId` after topics are written and applies it.
+ *
+ * The plan keeps the rules the admin API enforces: a slug belongs to one guide
+ * or topic, a named project exists, and a grouped guide has its topic's project.
  */
 export function planGuideImport(
 	parsed: { topics: readonly ParsedTopic[]; guides: readonly ParsedGuide[] },
-	existing: {
-		topicsBySlug: ReadonlyMap<string, ExistingTopic>
-		guidesBySlug: ReadonlyMap<string, ExistingGuide>
-	},
+	existing: ExistingGuideContent,
 	options: { overwrite: boolean }
 ): GuideImportPlan {
-	const plan: GuideImportPlan = {
-		topicCreates: [],
-		topicUpdates: [],
-		guideCreates: [],
-		guideUpdates: [],
-		skipped: [],
-	}
+	const topics = planTopics(parsed.topics, existing, options.overwrite)
+	const guideCreates: PlannedGuideCreate[] = []
+	const guideUpdates: PlannedGuideUpdate[] = []
+	const skipped = [...topics.skipped]
 
-	for (const topic of parsed.topics) {
-		const step = planTopic(
-			topic,
-			existing.topicsBySlug.get(topic.slug),
-			options.overwrite
+	for (const parsedGuide of parsed.guides) {
+		const { relativePath, topicFolder } = parsedGuide
+		const target =
+			topicFolder == null
+				? null
+				: (topics.targetByFolder.get(topicFolder) ?? null)
+		const blocked = guideBlockedReason(
+			parsedGuide,
+			target,
+			existing.slugsOwnedByTopics
 		)
 
-		if (step.kind === "create") {
-			plan.topicCreates.push(step.create)
-		} else if (step.kind === "update") {
-			plan.topicUpdates.push(step.update)
-		} else {
-			plan.skipped.push({
-				relativePath: topic.relativePath,
-				reason: step.reason,
-			})
+		if (blocked != null) {
+			skipped.push({ relativePath, reason: blocked })
+			continue
 		}
-	}
 
-	// Folder → topic slug for this run. Every importable grouped guide's folder is
-	// guaranteed to have a parsed topic (the parser skips guides whose folder has
-	// no `index.md`), so a non-null folder always resolves here.
-	const topicSlugByFolder = new Map(
-		parsed.topics.map((topic) => [topic.folder, topic.slug])
-	)
-
-	for (const guide of parsed.guides) {
-		const targetTopicSlug =
-			guide.topicFolder == null
-				? null
-				: (topicSlugByFolder.get(guide.topicFolder) ?? null)
+		const guide =
+			target == null
+				? parsedGuide
+				: { ...parsedGuide, projectSlug: target.projectSlug }
 		const step = planGuide(
 			guide,
 			existing.guidesBySlug.get(guide.slug),
 			options.overwrite,
-			targetTopicSlug
+			target?.slug ?? null
 		)
 
+		if (step.kind === "skip") {
+			skipped.push({ relativePath, reason: step.reason })
+			continue
+		}
+
+		const projectProblem = unknownProjectReason(
+			guide.projectSlug,
+			existing.projectSlugs
+		)
+
+		if (projectProblem != null) {
+			skipped.push({ relativePath, reason: projectProblem })
+			continue
+		}
+
 		if (step.kind === "create") {
-			plan.guideCreates.push(step.create)
-		} else if (step.kind === "update") {
-			plan.guideUpdates.push(step.update)
+			guideCreates.push(step.create)
 		} else {
-			plan.skipped.push({
-				relativePath: guide.relativePath,
-				reason: step.reason,
-			})
+			guideUpdates.push(step.update)
 		}
 	}
 
-	return plan
+	const updatedGuides = new Set(guideUpdates.map((update) => update.slug))
+	const topicUpdates = topics.updates.map((update): PlannedTopicUpdate => {
+		const guideSlugs = existing.guideSlugsByTopic.get(update.slug) ?? []
+
+		return {
+			...update,
+			guideSlugs,
+			projectCascade:
+				update.data.projectSlug === undefined
+					? []
+					: guideSlugs.filter((slug) => !updatedGuides.has(slug)),
+		}
+	})
+
+	return {
+		topicCreates: topics.creates,
+		topicUpdates,
+		guideCreates,
+		guideUpdates,
+		skipped,
+	}
+}
+
+/**
+ * The slug of every page a plan's writes change, for the Revalidate panel: the
+ * written topics and guides, the guides under an updated topic (their pages show
+ * its title), and the hub a moved guide left. The hub a guide is in now needs no
+ * entry, since the panel refreshes the hub of every guide it's given.
+ */
+export function changedGuidePages(plan: GuideImportPlan): string[] {
+	return [
+		...new Set([
+			...plan.topicCreates.map((create) => create.slug),
+			...plan.topicUpdates.flatMap((update) => [
+				update.slug,
+				...update.guideSlugs,
+			]),
+			...plan.guideCreates.map((create) => create.slug),
+			...plan.guideUpdates.flatMap((update) =>
+				update.previousTopicSlug == null
+					? [update.slug]
+					: [update.slug, update.previousTopicSlug]
+			),
+		]),
+	]
 }
 
 // #endregion

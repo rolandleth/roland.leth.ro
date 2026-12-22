@@ -36,9 +36,9 @@ import { Prisma } from "@/generated/prisma/client"
 import { makeScriptPrisma } from "@/lib/db/scriptPrisma"
 import { parseScriptArgs } from "@/lib/import/cliArgs"
 import {
+	changedGuidePages,
 	DRAFTS_FOLDER,
-	type ExistingGuide,
-	type ExistingTopic,
+	type ExistingGuideContent,
 	type GuideSourceFile,
 	parseGuideFiles,
 	type GuideWarning,
@@ -109,6 +109,82 @@ async function readGuideFiles(root: string): Promise<GuideSourceFile[]> {
 	return files
 }
 
+/** Reads everything the plan compares the batch with. */
+async function readStoredContent(
+	prisma: ReturnType<typeof makeScriptPrisma>,
+	{
+		topicSlugs,
+		guideSlugs,
+	}: { topicSlugs: readonly string[]; guideSlugs: readonly string[] }
+): Promise<ExistingGuideContent> {
+	const batchTopics = { slug: { in: [...topicSlugs] } }
+	const batchGuides = { slug: { in: [...guideSlugs] } }
+	const [
+		topics,
+		guides,
+		topicsWithGuideSlugs,
+		guidesWithTopicSlugs,
+		groupedGuides,
+		projects,
+	] = await Promise.all([
+		prisma.guideTopic.findMany({
+			where: batchTopics,
+			select: {
+				id: true,
+				slug: true,
+				title: true,
+				shortDescription: true,
+				description: true,
+				projectSlug: true,
+			},
+		}),
+		prisma.guide.findMany({
+			where: batchGuides,
+			select: {
+				id: true,
+				slug: true,
+				title: true,
+				description: true,
+				body: true,
+				projectSlug: true,
+				topicId: true,
+				// Current topic slug so the planner can detect a folder move even
+				// when the guide's content is otherwise unchanged.
+				topic: { select: { slug: true } },
+				sortOrder: true,
+				readingTime: true,
+				publishedAt: true,
+			},
+		}),
+		prisma.guideTopic.findMany({ where: batchGuides, select: { slug: true } }),
+		prisma.guide.findMany({ where: batchTopics, select: { slug: true } }),
+		prisma.guideTopic.findMany({
+			where: batchTopics,
+			select: { slug: true, guides: { select: { slug: true } } },
+		}),
+		prisma.project.findMany({ select: { slug: true } }),
+	])
+
+	return {
+		topicsBySlug: new Map(topics.map(({ slug, ...row }) => [slug, row])),
+		guidesBySlug: new Map(
+			guides.map(({ slug, topic, ...row }) => [
+				slug,
+				{ ...row, topicSlug: topic?.slug ?? null },
+			])
+		),
+		slugsOwnedByTopics: new Set(topicsWithGuideSlugs.map((row) => row.slug)),
+		slugsOwnedByGuides: new Set(guidesWithTopicSlugs.map((row) => row.slug)),
+		guideSlugsByTopic: new Map(
+			groupedGuides.map((topic) => [
+				topic.slug,
+				topic.guides.map((guide) => guide.slug),
+			])
+		),
+		projectSlugs: new Set(projects.map((row) => row.slug)),
+	}
+}
+
 /** Prints one line per skip, except unchanged files (a re-run's dominant case). */
 function printSkips(skipped: readonly SkippedFile[]): void {
 	for (const skip of skipped) {
@@ -170,99 +246,15 @@ async function main(): Promise<void> {
 	const prisma = makeScriptPrisma()
 
 	try {
-		const topicSlugs = parsed.topics.map((topic) => topic.slug)
-		const guideSlugs = parsed.guides.map((guide) => guide.slug)
-
-		const [existingTopics, existingGuides] = await Promise.all([
-			prisma.guideTopic.findMany({
-				where: { slug: { in: topicSlugs } },
-				select: {
-					id: true,
-					slug: true,
-					title: true,
-					shortDescription: true,
-					description: true,
-					projectSlug: true,
-				},
-			}),
-			prisma.guide.findMany({
-				where: { slug: { in: guideSlugs } },
-				select: {
-					id: true,
-					slug: true,
-					title: true,
-					description: true,
-					body: true,
-					projectSlug: true,
-					topicId: true,
-					// Current topic slug so the planner can detect a folder move even
-					// when the guide's content is otherwise unchanged.
-					topic: { select: { slug: true } },
-					sortOrder: true,
-					readingTime: true,
-					publishedAt: true,
-				},
-			}),
-		])
-
-		const topicsBySlug = new Map<string, ExistingTopic>(
-			existingTopics.map(({ slug, ...row }) => [slug, row])
-		)
-		const guidesBySlug = new Map<string, ExistingGuide>(
-			existingGuides.map(({ slug, topic, ...row }) => [
-				slug,
-				{ ...row, topicSlug: topic?.slug ?? null },
-			])
-		)
-
-		// Cross-table slug collisions the batch itself can't see: a guide file
-		// whose slug is already a topic in the DB (or vice versa). Postgres can't
-		// enforce this across two tables, so it's checked here before any write.
-		const crossTableSkips: SkippedFile[] = []
-		const [dbTopicSlugs, dbGuideSlugs] = await Promise.all([
-			prisma.guideTopic.findMany({
-				where: { slug: { in: guideSlugs } },
-				select: { slug: true },
-			}),
-			prisma.guide.findMany({
-				where: { slug: { in: topicSlugs } },
-				select: { slug: true },
-			}),
-		])
-		const takenByTopic = new Set(dbTopicSlugs.map((row) => row.slug))
-		const takenByGuide = new Set(dbGuideSlugs.map((row) => row.slug))
-
-		const importableGuides = parsed.guides.filter((guide) => {
-			if (!takenByTopic.has(guide.slug)) {
-				return true
-			}
-
-			crossTableSkips.push({
-				relativePath: guide.relativePath,
-				reason: `Slug "${guide.slug}" already belongs to a topic`,
-			})
-
-			return false
-		})
-		const importableTopics = parsed.topics.filter((topic) => {
-			if (!takenByGuide.has(topic.slug)) {
-				return true
-			}
-
-			crossTableSkips.push({
-				relativePath: topic.relativePath,
-				reason: `Slug "${topic.slug}" already belongs to a guide`,
-			})
-
-			return false
-		})
-
 		const plan = planGuideImport(
-			{ topics: importableTopics, guides: importableGuides },
-			{ topicsBySlug, guidesBySlug },
+			parsed,
+			await readStoredContent(prisma, {
+				topicSlugs: parsed.topics.map((topic) => topic.slug),
+				guideSlugs: parsed.guides.map((guide) => guide.slug),
+			}),
 			{ overwrite: isOverwrite }
 		)
-		const skipped = [...parsed.skipped, ...crossTableSkips, ...plan.skipped]
+		const skipped = [...parsed.skipped, ...plan.skipped]
 
 		for (const create of plan.topicCreates) {
 			console.log(`  + ${create.relativePath} → topic ${create.slug}`)
@@ -271,6 +263,12 @@ async function main(): Promise<void> {
 			console.log(
 				`  ~ ${update.relativePath} → topic ${update.slug} (${Object.keys(update.data).join(", ")})`
 			)
+
+			if (update.projectCascade.length > 0) {
+				console.log(
+					`      its new project also goes to: ${update.projectCascade.join(", ")}`
+				)
+			}
 		}
 		for (const create of plan.guideCreates) {
 			console.log(`  + ${create.relativePath} → ${create.slug}`)
@@ -333,6 +331,13 @@ async function main(): Promise<void> {
 						where: { id: update.id },
 						data: update.data,
 					})
+
+					if (update.projectCascade.length > 0) {
+						await tx.guide.updateMany({
+							where: { slug: { in: [...update.projectCascade] } },
+							data: { projectSlug: update.data.projectSlug },
+						})
+					}
 				}
 
 				// Resolved after the topic writes so a guide can join a topic created
@@ -354,8 +359,23 @@ async function main(): Promise<void> {
 					}
 				}
 
-				const topicIdFor = (folder: string | null): number | null =>
-					folder == null ? null : (folderToId.get(folder) ?? null)
+				const topicIdFor = (folder: string | null): number | null => {
+					if (folder == null) {
+						return null
+					}
+
+					const id = folderToId.get(folder)
+
+					// The plan skips the guides of a topic it can't write, so this is a
+					// topic deleted since the plan was made. Going on would ungroup them.
+					if (id == null) {
+						throw new Error(
+							`The topic for "${folder}" is no longer in the database. Nothing was written; run the import again.`
+						)
+					}
+
+					return id
+				}
 
 				for (const create of plan.guideCreates) {
 					await tx.guide.create({
@@ -395,17 +415,10 @@ async function main(): Promise<void> {
 		)
 
 		// Script writes bypass the app, so `unstable_cache` tags aren't busted.
-		const changed = [
-			...plan.topicCreates.map((row) => row.slug),
-			...plan.topicUpdates.map((row) => row.slug),
-			...plan.guideCreates.map((row) => row.slug),
-			...plan.guideUpdates.map((row) => row.slug),
-		]
-
 		console.log(
 			"\nChanged guides (paste into the admin dashboard's Revalidate panel):"
 		)
-		console.log(changed.join(", "))
+		console.log(changedGuidePages(plan).join(", "))
 	} finally {
 		await prisma.$disconnect()
 	}
