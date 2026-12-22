@@ -290,8 +290,12 @@ describe("computeLoan — accelerated repay via extras", () => {
 			extraPayments: { limit: 0, value: 500, frequency: 3 },
 		})
 		expect(result.numberOfPaidExtraPayments).toBeGreaterThan(0)
-		expect(result.valueOfPaidExtraPayments).toBe(
+		// Every payment is the full 500 except the last, which can be smaller.
+		expect(result.valueOfPaidExtraPayments).toBeLessThanOrEqual(
 			result.numberOfPaidExtraPayments * 500
+		)
+		expect(result.valueOfPaidExtraPayments).toBeGreaterThan(
+			(result.numberOfPaidExtraPayments - 1) * 500
 		)
 		// Paying extra always shortens repay vs. no-extras baseline.
 		expect(result.durationOfRepay).toBeLessThan(baseParams.period)
@@ -303,6 +307,53 @@ describe("computeLoan — accelerated repay via extras", () => {
 			extraPayments: { limit: 5, value: 500, frequency: 1 },
 		})
 		expect(result.numberOfPaidExtraPayments).toBeLessThanOrEqual(5)
+	})
+
+	it("counts only what was left to pay of the last extra payment", () => {
+		// 10 a month and 5,000 extra on a 1,000 loan: the first extra payment
+		// covers the 990 left after the regular one, not 5,000.
+		const result = computeLoan({
+			...baseParams,
+			loan: 1000,
+			period: 100,
+			annualInterestRate: 0,
+			extraPayments: { limit: 0, value: 5000, frequency: 1 },
+		})
+
+		expect(result.numberOfPaidExtraPayments).toBe(1)
+		expect(result.valueOfPaidExtraPayments).toBeCloseTo(990, 6)
+		expect(result.durationOfRepay).toBe(1)
+	})
+
+	it("doesn't count an extra payment the regular one left nothing for", () => {
+		const result = computeLoan({
+			...baseParams,
+			loan: 100,
+			period: 1,
+			annualInterestRate: 0,
+			extraPayments: { limit: 0, value: 50, frequency: 1 },
+		})
+
+		expect(result.numberOfPaidExtraPayments).toBe(0)
+		expect(result.valueOfPaidExtraPayments).toBe(0)
+	})
+
+	it("doesn't count a rounding remainder as an extra payment", () => {
+		// The one regular payment covers the whole loan, but with interest the
+		// arithmetic can leave a tiny fraction of a cent behind. Many rates,
+		// because whether it does depends on how each one rounds.
+		const counts = Array.from({ length: 50 }, (_, index) => {
+			const result = computeLoan({
+				...baseParams,
+				period: 1,
+				annualInterestRate: index + 1,
+				extraPayments: { limit: 0, value: 500, frequency: 1 },
+			})
+
+			return result.numberOfPaidExtraPayments
+		})
+
+		expect(counts.every((count) => count === 0)).toBe(true)
 	})
 
 	it("actualMonthlyPaymentWithExtra reflects extras when value > 0", () => {

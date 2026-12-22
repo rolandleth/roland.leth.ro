@@ -1,3 +1,5 @@
+import { extractDefinitions } from "./markdown"
+
 // Splits a topic hub's markdown body around its trailing thematic break, so the
 // page can render the framing above the guide list and the disclosure below it.
 //
@@ -51,5 +53,25 @@ export function splitTopicHubBody(body: string): {
 
 	const intro = lines.slice(0, breakIndex).join("\n").trimEnd()
 
-	return { intro, outro }
+	return {
+		intro: withDefinitionsFrom(outro, intro),
+		outro: withDefinitionsFrom(intro, outro),
+	}
+}
+
+/**
+ * Appends the link definitions written in `source` to `text`. Each half renders
+ * as its own markdown document, so a definition in the other half is otherwise
+ * out of reach and its links render as literal brackets. Unused definitions
+ * render nothing, and `text`'s own win over a repeated label.
+ */
+function withDefinitionsFrom(source: string, text: string): string {
+	const definitions = extractDefinitions(source)
+
+	// An empty half stays empty rather than becoming a list of definitions.
+	if (definitions === "" || text === "") {
+		return text
+	}
+
+	return `${text}\n\n${definitions}`
 }

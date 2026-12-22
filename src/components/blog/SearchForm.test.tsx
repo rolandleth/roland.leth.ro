@@ -1,9 +1,9 @@
 import { render, screen } from "@testing-library/react"
 import { useRouter } from "next/navigation"
 import { beforeEach, describe, expect, it, vi } from "vitest"
+import { MAX_SEARCH_QUERY_LENGTH } from "@/lib/utils/searchQuery"
 import { setupUser } from "@/test/user"
 import SearchForm from "./SearchForm"
-import { MAX_SEARCH_QUERY_LENGTH } from "@/lib/utils/searchQuery"
 
 const user = setupUser()
 

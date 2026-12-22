@@ -1,7 +1,8 @@
-"use client"
-
 import ProseShell from "@/components/ui/ProseShell"
 import { postDatetimeToISO } from "@/lib/utils/format"
+
+// Not a client component: `postDatetimeToISO` reads the runtime's time zone, so
+// in the browser it would give the visitor's and disagree with the server's HTML.
 
 interface Props {
 	title: string

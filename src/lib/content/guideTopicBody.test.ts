@@ -30,6 +30,24 @@ describe("splitTopicHubBody", () => {
 		expect(outro).toContain("[reckon]: /projects/reckon")
 	})
 
+	// Definitions are usually written once, at the bottom of the file, and each
+	// half is rendered as its own markdown document.
+	it("gives the intro the definitions written below the break", () => {
+		const { intro } = splitTopicHubBody(
+			"See [the guide][guide].\n\n---\n\nI make Reckon.\n\n[guide]: /guides/x"
+		)
+
+		expect(intro).toBe("See [the guide][guide].\n\n[guide]: /guides/x")
+	})
+
+	it("gives the outro the definitions written above the break", () => {
+		const { outro } = splitTopicHubBody(
+			"Framing.\n\n[reckon]: /projects/reckon\n\n---\n\nI make [Reckon][reckon]."
+		)
+
+		expect(outro).toBe("I make [Reckon][reckon].\n\n[reckon]: /projects/reckon")
+	})
+
 	// The disclosure is always the final block, so an earlier author-divider
 	// stays in the intro and renders as its own rule.
 	it("splits on the LAST break, leaving an earlier one in the intro", () => {

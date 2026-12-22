@@ -1,9 +1,9 @@
 import { render, screen } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { searchPosts } from "@/lib/db/posts"
+import { MAX_SEARCH_QUERY_LENGTH } from "@/lib/utils/searchQuery"
 import SearchPage, { generateMetadata } from "./page"
 import type { PostSearchResult } from "@/lib/db/posts"
-import { MAX_SEARCH_QUERY_LENGTH } from "@/lib/utils/searchQuery"
 
 vi.mock("next/navigation", () => ({
 	notFound: vi.fn(() => {

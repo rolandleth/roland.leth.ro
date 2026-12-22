@@ -1,12 +1,7 @@
-// type: when the payments are due:
-//   0: end of the period, e.g. end of month (default)
-//   1: beginning of period
 type PMTParams = {
 	monthlyInterestRate: number
 	period: number
 	loan: number
-	residualValue?: number
-	type?: number
 }
 
 type ExtraPayments = {
@@ -125,26 +120,24 @@ export function formatNumber(value: number, digits: number = 2): string {
 	})
 }
 
+/** The fixed monthly payment that repays `loan` in `period` end-of-month payments. */
 function PMT({
 	monthlyInterestRate: interestRate,
 	period,
 	loan,
-	residualValue = 0,
-	type = 0,
 }: PMTParams): number {
 	if (interestRate === 0) {
-		return (loan + residualValue) / period
+		return loan / period
 	}
 
-	const loanIf = Math.pow(1 + interestRate, period)
-	let pmt = (interestRate * loan * (loanIf + residualValue)) / (loanIf - 1)
+	const compounding = Math.pow(1 + interestRate, period)
 
-	if (type === 1) {
-		pmt /= 1 + interestRate
-	}
-
-	return pmt
+	return (interestRate * loan * compounding) / (compounding - 1)
 }
+
+// Floating-point arithmetic can leave a tiny remainder on a loan that is paid
+// off. Less than half a cent isn't owed.
+const SMALLEST_REMAINDER = 0.005
 
 export default function computeLoan({
 	period,
@@ -203,20 +196,28 @@ export default function computeLoan({
 
 	while (durationOfRepay < period && remainingLoan > 0) {
 		const monthlyInterest = remainingLoan * monthlyInterestRate
-		let principal = actualMonthlyPayment - monthlyInterest
+		remainingLoan -= actualMonthlyPayment - monthlyInterest
 
 		const hasExtraPayments = extraPayments.value > 0
 		const hasExtraPaymentsRemaining =
 			extraPayments.limit < 1 || numberOfPaidExtraPayments < extraPayments.limit
 		const isExtraPaymentMonth = durationOfRepay % extraPayments.frequency === 0
+		const isStillOwed = remainingLoan >= SMALLEST_REMAINDER
 
-		if (hasExtraPayments && hasExtraPaymentsRemaining && isExtraPaymentMonth) {
+		if (
+			hasExtraPayments &&
+			hasExtraPaymentsRemaining &&
+			isExtraPaymentMonth &&
+			isStillOwed
+		) {
+			// The last one is only as large as what's left to pay.
+			const extraPayment = Math.min(extraPayments.value, remainingLoan)
+
 			numberOfPaidExtraPayments += 1
-			valueOfPaidExtraPayments += extraPayments.value
-			principal += extraPayments.value
+			valueOfPaidExtraPayments += extraPayment
+			remainingLoan -= extraPayment
 		}
 
-		remainingLoan -= principal
 		totalInterest += monthlyInterest
 		durationOfRepay += 1
 	}

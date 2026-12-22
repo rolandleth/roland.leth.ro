@@ -151,6 +151,19 @@ describe("GET /api/feed/:section", () => {
 		expect(text).toContain("<title>A &amp; &lt;B&gt;</title>")
 	})
 
+	it("drops control characters, which XML can't hold even escaped", async () => {
+		vi.mocked(markdownToHtml).mockResolvedValueOnce(
+			"<p>one\u0008two\n\tthree</p>"
+		)
+		vi.mocked(prisma.post.findMany).mockResolvedValue([
+			{ ...basePost, title: "A\u000BB\uFFFE" },
+		])
+		const text = await GET(...makeRequest("tech")).then((r) => r.text())
+
+		expect(text).toContain("<title>AB</title>")
+		expect(text).toContain("<p>onetwo\n\tthree</p>")
+	})
+
 	it("sets feed <updated> to the most recent post updatedAt", async () => {
 		vi.mocked(prisma.post.findMany).mockResolvedValue([
 			{ ...basePost, updatedAt: new Date("2024-03-01T00:00:00.000Z") },

@@ -58,7 +58,7 @@ export default function AboutContent() {
 			<FadeIn
 				as="aside"
 				delay={0}
-				className="flex shrink-0 gap-16 text-center sm:sticky sm:top-8 sm:w-48 sm:flex-col sm:items-start sm:gap-5 sm:text-left"
+				className="flex shrink-0 gap-16 text-center sm:sticky sm:top-[calc(var(--site-header-height)+2rem)] sm:w-48 sm:flex-col sm:items-start sm:gap-5 sm:text-left"
 			>
 				<div className="flex flex-col items-center gap-5 sm:items-start">
 					<Image

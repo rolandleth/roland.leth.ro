@@ -71,6 +71,19 @@ function escapeCdata(html: string): string {
 	return html.replace(/\]\]>/g, "]]]]><![CDATA[>")
 }
 
+// Everything XML 1.0 doesn't allow in a document: most control characters, lone
+// surrogates and two noncharacters. Escaping doesn't help; they have to go.
+const INVALID_XML_CHARACTERS =
+	/[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu
+
+/**
+ * Removes the characters XML can't hold. One of them, pasted into one post,
+ * makes the whole feed unreadable to a strict parser.
+ */
+function stripInvalidXml(xml: string): string {
+	return xml.replace(INVALID_XML_CHARACTERS, "")
+}
+
 /**
  * Creates a cached fetcher for feed posts scoped to a single section.
  * Each section gets its own cache entry and tag so revalidation is precise:
@@ -255,7 +268,7 @@ ${entriesXml}
 	// governs freshness. A hand-set header would survive the bust on the CDN copy
 	// and serve a stale feed until it expired — the same fix the post `.md` and
 	// llms.txt routes carry.
-	return new Response(feed, {
+	return new Response(stripInvalidXml(feed), {
 		status: 200,
 		headers: {
 			"Content-Type": "application/atom+xml; charset=utf-8",

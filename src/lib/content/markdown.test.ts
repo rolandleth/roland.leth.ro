@@ -442,6 +442,23 @@ describe("truncateBody", () => {
 		expect(truncateBody(body).text).toBe(intro)
 	})
 
+	it("doesn't take a # line inside a code block for a heading", () => {
+		const intro = "a".repeat(200)
+		const code = "```swift\nlet x = 1\n\n#if DEBUG\nlet y = 2\n#endif\n```"
+		const after = "c".repeat(300)
+		const body = `${intro}\n\n${code}\n\n${after}\n\n${"b".repeat(600)}`
+
+		expect(truncateBody(body).text).toBe(`${intro}\n\n${code}\n\n${after}`)
+	})
+
+	it("still trims at a heading that comes before such a block", () => {
+		const intro = "a".repeat(200)
+		const code = "```swift\nlet x = 1\n\n#if DEBUG\nlet y = 2\n#endif\n```"
+		const body = `${intro}\n\n## Setup\n\n${code}\n\n${"b".repeat(900)}`
+
+		expect(truncateBody(body).text).toBe(intro)
+	})
+
 	it("recognises a tilde fence, not just backticks", () => {
 		const intro = "a".repeat(400)
 		const body = `${intro}\n\n${straddlingBlock("~~~")}\n\n${"b".repeat(600)}`
