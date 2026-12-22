@@ -16,8 +16,11 @@ interface Props {
 }
 
 // The band of the viewport that decides the "current" section: a section counts
-// once its top passes 30% from the top, until its end leaves the top 40%.
-const ACTIVE_BAND = "-30% 0px -60% 0px"
+// once its top passes 20% from the top, until its end leaves the top 10%. It
+// sits this high for tall windows: a rail link puts its section right under the
+// header, and a lower band would start past the end of a short one and mark the
+// section after it.
+const ACTIVE_BAND = "-10% 0px -80% 0px"
 
 // Where the rail shows: the `min-[1080px]:block` on the `nav` below. Below it
 // the rail is `display: none`, so nothing is observed there.

@@ -133,27 +133,29 @@ export async function markdownToHtml(
 const TRUNCATE_MIN_LENGTH = 900
 const TRUNCATE_TARGET_LENGTH = 700
 
+interface OffsetRange {
+	start: number
+	end: number
+}
+
 /**
- * Returns the start offset of the code block containing `offset`, or `null` when
- * the offset sits outside every code block.
+ * Returns the source range of every code block.
  *
  * Asking the parser rather than scanning for fence delimiters covers the cases a
  * regex misses: tilde fences, fences indented up to three spaces, info strings,
  * indented (four-space) code blocks, and fences nested in a list or blockquote.
  */
-function enclosingCodeBlockStart(markdown: string, offset: number) {
+function codeBlockRanges(markdown: string): OffsetRange[] {
 	const tree = textOnlyProcessor.parse(markdown)
-	let start: number | null = null
+	const ranges: OffsetRange[] = []
 
 	function walk(node: Nodes) {
 		if (node.type === "code") {
-			const nodeStart = node.position?.start.offset
-			const nodeEnd = node.position?.end.offset
+			const start = node.position?.start.offset
+			const end = node.position?.end.offset
 
-			if (nodeStart != null && nodeEnd != null) {
-				if (offset > nodeStart && offset < nodeEnd) {
-					start = nodeStart
-				}
+			if (start != null && end != null) {
+				ranges.push({ start, end })
 			}
 
 			return
@@ -170,7 +172,31 @@ function enclosingCodeBlockStart(markdown: string, offset: number) {
 
 	walk(tree)
 
-	return start
+	return ranges
+}
+
+/** The code block `offset` sits inside, or `null` when it's outside them all. */
+function enclosingRange(
+	ranges: OffsetRange[],
+	offset: number
+): OffsetRange | null {
+	return (
+		ranges.find((range) => offset > range.start && offset < range.end) ?? null
+	)
+}
+
+/**
+ * The offset of the last blank line before a heading in `text`, or -1. A `#`
+ * line inside a code block (`#if DEBUG`, a shell comment) isn't a heading.
+ */
+function lastHeadingBreakIn(text: string, codeBlocks: OffsetRange[]): number {
+	let index = text.lastIndexOf("\n\n#")
+
+	while (index > 0 && enclosingRange(codeBlocks, index) != null) {
+		index = text.lastIndexOf("\n\n#", index - 1)
+	}
+
+	return index
 }
 
 /**
@@ -199,15 +225,16 @@ export function truncateBody(body: string): {
 	// inside one. Pull back to the block's start rather than emit half of it.
 	// A block starting at offset 0 has nowhere to pull back to, so the partial
 	// block stands — it still renders, since an unclosed fence runs to the end.
-	const codeBlockStart = enclosingCodeBlockStart(body, paragraphCut)
+	const codeBlocks = codeBlockRanges(body)
+	const cutBlock = enclosingRange(codeBlocks, paragraphCut)
 	const codeSafeCut =
-		codeBlockStart != null && codeBlockStart > 0 ? codeBlockStart : paragraphCut
+		cutBlock != null && cutBlock.start > 0 ? cutBlock.start : paragraphCut
 
 	// Trim before a heading block so we don't show the heading without its
 	// content. Runs after the code-block pull-back, which can itself strand a
 	// heading that introduced the block.
 	const slicedText = body.slice(0, codeSafeCut)
-	const lastHeadingBreak = slicedText.lastIndexOf("\n\n#")
+	const lastHeadingBreak = lastHeadingBreakIn(slicedText, codeBlocks)
 	const finalCutPoint = lastHeadingBreak > 0 ? lastHeadingBreak : codeSafeCut
 
 	// A pull-back cuts at the block's own start offset, which leaves the blank
@@ -266,14 +293,34 @@ export function extractDefinitions(markdown: string): string {
 	return sources.join("\n\n")
 }
 
-// Block-level node types whose text content should be separated by whitespace
-// when multiple appear as siblings, so paragraphs don't run together after joining.
-const BLOCK_TYPES = new Set(["paragraph", "heading", "blockquote", "listItem"])
+// Node types whose text content should be separated by whitespace when multiple
+// appear as siblings, so paragraphs and table cells don't run together after
+// joining.
+const SEPARATED_TYPES = new Set([
+	"paragraph",
+	"heading",
+	"blockquote",
+	"listItem",
+	"tableCell",
+])
+
+const BR_TAG = /^<br\s*\/?>$/i
 
 function extractText(node: Nodes): string {
 	// Fenced code blocks produce noise in plain-text excerpts; skip them entirely.
 	if (node.type === "code") {
 		return ""
+	}
+
+	// A hard break has no text of its own, but it does separate two words.
+	if (node.type === "break") {
+		return "\n"
+	}
+
+	// Raw HTML never renders (see `markdownToHtml`), so its tags are noise here
+	// too. Inline, each tag is its own node and the text between them survives.
+	if (node.type === "html") {
+		return BR_TAG.test(node.value) ? "\n" : ""
 	}
 
 	// `image` / `imageReference` store their display text in `alt`, not `value`
@@ -290,7 +337,7 @@ function extractText(node: Nodes): string {
 	const children = "children" in node ? node.children : []
 	const text = children.map(extractText).join("")
 
-	return BLOCK_TYPES.has(node.type) ? text + "\n" : text
+	return SEPARATED_TYPES.has(node.type) ? text + "\n" : text
 }
 
 /**

@@ -1,7 +1,7 @@
 import { formatNumber } from "@/lib/utils/loanCalculator"
 import type { ComputeReturn } from "@/lib/utils/loanCalculator"
 
-type Color = "positive" | "negative" | "neutral"
+type Color = "better" | "worse" | "neutral"
 
 type RowProps = {
 	label: string
@@ -14,10 +14,10 @@ type RowProps = {
 
 function colorClass(color: Color): string {
 	switch (color) {
-		case "positive":
-			return "text-[coral]"
-		case "negative":
-			return "text-[lightseagreen]"
+		case "better":
+			return "text-teal-700 dark:text-teal-400"
+		case "worse":
+			return "text-orange-700 dark:text-orange-400"
 		case "neutral":
 			return "text-primary"
 	}
@@ -50,14 +50,27 @@ export default function LoanCalculatorSummary({
 	values,
 	isComparison = false,
 }: Props) {
-	const colorFor = (value: number, isInverse: boolean = false): Color => {
+	// Most rows are costs, so a lower second value is better. Time saved is the
+	// exception.
+	const colorFor = (
+		value: number,
+		{ isHigherBetter = false }: { isHigherBetter?: boolean } = {}
+	): Color => {
 		if (value === 0 || !isComparison) {
 			return "neutral"
 		}
 
-		// A negative difference in "time saved" means you paid off faster — that's good.
-		return value < 0 || isInverse ? "negative" : "positive"
+		return value > 0 === isHigherBetter ? "better" : "worse"
 	}
+
+	// One calculator shows its duration only when extra payments shorten it. A
+	// comparison shows any difference, in either direction.
+	const showDuration = isComparison
+		? values.durationOfRepay !== 0
+		: values.repayDurationDifference > 0
+	const showTimeSaved = isComparison
+		? values.repayDurationDifference !== 0
+		: values.repayDurationDifference > 0
 
 	const showActualMonthly =
 		isComparison || values.actualMonthlyPayment !== values.baseMonthlyPayment
@@ -85,7 +98,7 @@ export default function LoanCalculatorSummary({
 					<Row
 						label="Monthly rate with extra"
 						value={formatNumber(values.actualMonthlyPaymentWithExtra)}
-						color={colorFor(values.actualMonthlyPayment)}
+						color={colorFor(values.actualMonthlyPaymentWithExtra)}
 						isGroupStart
 					/>
 					<Row
@@ -101,20 +114,24 @@ export default function LoanCalculatorSummary({
 				</>
 			)}
 
-			{values.repayDurationDifference > 0 && (
-				<>
-					<Row
-						label="Loan fulfilled in"
-						value={`${formatNumber(values.durationOfRepay, 0)} months`}
-						color={colorFor(values.durationOfRepay)}
-						isGroupStart
-					/>
-					<Row
-						label="Fulfilled earlier by"
-						value={`${formatNumber(values.repayDurationDifference, 0)} months`}
-						color={colorFor(values.repayDurationDifference, true)}
-					/>
-				</>
+			{showDuration && (
+				<Row
+					label="Loan fulfilled in"
+					value={`${formatNumber(values.durationOfRepay, 0)} months`}
+					color={colorFor(values.durationOfRepay)}
+					isGroupStart
+				/>
+			)}
+
+			{showTimeSaved && (
+				<Row
+					label="Fulfilled earlier by"
+					value={`${formatNumber(values.repayDurationDifference, 0)} months`}
+					color={colorFor(values.repayDurationDifference, {
+						isHigherBetter: true,
+					})}
+					isGroupStart={!showDuration}
+				/>
 			)}
 
 			<Row

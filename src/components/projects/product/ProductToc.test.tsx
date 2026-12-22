@@ -136,13 +136,33 @@ describe("ProductToc — the marked section", () => {
 	it("watches every listed section in the band", () => {
 		renderToc()
 
-		expect(liveObserver()?.options?.rootMargin).toBe("-30% 0px -60% 0px")
 		expect([...(liveObserver()?.observed ?? [])].map((el) => el.id)).toEqual([
 			"why",
 			"how",
 			"faq",
 		])
 	})
+
+	it.each([700, 1600, 2160])(
+		"has a short section in the band after a jump to it, in a %ipx tall window",
+		(windowHeight) => {
+			// `scroll-mt-4` puts the section's top 16px down; two lines of text and
+			// the section's padding make it about 250px tall.
+			const sectionTop = 16
+			const sectionEnd = sectionTop + 250
+			renderToc()
+			const [top, , bottom] = (liveObserver()?.options?.rootMargin ?? "")
+				.split(" ")
+				.map((margin) => -Number.parseFloat(margin) / 100)
+			const bandTop = windowHeight * top
+			const bandEnd = windowHeight * (1 - bottom)
+
+			expect(bandTop).toBeLessThan(sectionEnd)
+			expect(bandEnd).toBeGreaterThan(sectionTop)
+			// Past the section before it, which ends where this one starts.
+			expect(bandTop).toBeGreaterThan(sectionTop)
+		}
+	)
 
 	it("marks the section that enters the band", () => {
 		renderToc()

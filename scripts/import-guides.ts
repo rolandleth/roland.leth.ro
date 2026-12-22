@@ -32,13 +32,15 @@
 import "dotenv/config"
 import { readdir, readFile } from "node:fs/promises"
 import path from "node:path"
-import { Prisma } from "@/generated/prisma/client"
-import { makeScriptPrisma } from "@/lib/db/scriptPrisma"
+import {
+	makeScriptPrisma,
+	SCRIPT_TRANSACTION_OPTIONS,
+} from "@/lib/db/scriptPrisma"
 import { parseScriptArgs } from "@/lib/import/cliArgs"
 import {
+	changedGuidePages,
 	DRAFTS_FOLDER,
-	type ExistingGuide,
-	type ExistingTopic,
+	type ExistingGuideContent,
 	type GuideSourceFile,
 	parseGuideFiles,
 	type GuideWarning,
@@ -48,6 +50,7 @@ import {
 	UNCHANGED_SKIP_REASON,
 } from "@/lib/import/guideImport"
 import { sortedMarkdownNames } from "@/lib/import/markdownFiles"
+import { readScriptDatabase } from "@/lib/import/scriptEnv"
 
 // #region CLI
 
@@ -91,9 +94,18 @@ async function readGuideFiles(root: string): Promise<GuideSourceFile[]> {
 		.sort()
 
 	for (const folder of folders) {
-		const names = sortedMarkdownNames(
-			await readdir(path.join(root, folder), { withFileTypes: true })
-		)
+		const topicEntries = await readdir(path.join(root, folder), {
+			withFileTypes: true,
+		})
+		const names = sortedMarkdownNames(topicEntries)
+
+		for (const entry of topicEntries) {
+			if (entry.isDirectory()) {
+				console.warn(
+					`  ! ${path.join(folder, entry.name)}/ — not read: guides go one folder deep`
+				)
+			}
+		}
 
 		for (const name of names) {
 			files.push({
@@ -107,6 +119,82 @@ async function readGuideFiles(root: string): Promise<GuideSourceFile[]> {
 	}
 
 	return files
+}
+
+/** Reads everything the plan compares the batch with. */
+async function readStoredContent(
+	prisma: ReturnType<typeof makeScriptPrisma>,
+	{
+		topicSlugs,
+		guideSlugs,
+	}: { topicSlugs: readonly string[]; guideSlugs: readonly string[] }
+): Promise<ExistingGuideContent> {
+	const batchTopics = { slug: { in: [...topicSlugs] } }
+	const batchGuides = { slug: { in: [...guideSlugs] } }
+	const [
+		topics,
+		guides,
+		topicsWithGuideSlugs,
+		guidesWithTopicSlugs,
+		groupedGuides,
+		projects,
+	] = await Promise.all([
+		prisma.guideTopic.findMany({
+			where: batchTopics,
+			select: {
+				id: true,
+				slug: true,
+				title: true,
+				shortDescription: true,
+				description: true,
+				projectSlug: true,
+			},
+		}),
+		prisma.guide.findMany({
+			where: batchGuides,
+			select: {
+				id: true,
+				slug: true,
+				title: true,
+				description: true,
+				body: true,
+				projectSlug: true,
+				topicId: true,
+				// Current topic slug so the planner can detect a folder move even
+				// when the guide's content is otherwise unchanged.
+				topic: { select: { slug: true } },
+				sortOrder: true,
+				readingTime: true,
+				publishedAt: true,
+			},
+		}),
+		prisma.guideTopic.findMany({ where: batchGuides, select: { slug: true } }),
+		prisma.guide.findMany({ where: batchTopics, select: { slug: true } }),
+		prisma.guideTopic.findMany({
+			where: batchTopics,
+			select: { slug: true, guides: { select: { slug: true } } },
+		}),
+		prisma.project.findMany({ select: { slug: true } }),
+	])
+
+	return {
+		topicsBySlug: new Map(topics.map(({ slug, ...row }) => [slug, row])),
+		guidesBySlug: new Map(
+			guides.map(({ slug, topic, ...row }) => [
+				slug,
+				{ ...row, topicSlug: topic?.slug ?? null },
+			])
+		),
+		slugsOwnedByTopics: new Set(topicsWithGuideSlugs.map((row) => row.slug)),
+		slugsOwnedByGuides: new Set(guidesWithTopicSlugs.map((row) => row.slug)),
+		guideSlugsByTopic: new Map(
+			groupedGuides.map((topic) => [
+				topic.slug,
+				topic.guides.map((guide) => guide.slug),
+			])
+		),
+		projectSlugs: new Set(projects.map((row) => row.slug)),
+	}
 }
 
 /** Prints one line per skip, except unchanged files (a re-run's dominant case). */
@@ -165,104 +253,21 @@ async function main(): Promise<void> {
 			`${path.relative(process.cwd(), path.resolve(root)) || "."}` +
 			(isOverwrite ? " (overwrite)" : "")
 	)
+	console.log(`  database: ${readScriptDatabase().target}`)
 
 	const parsed = parseGuideFiles(files)
 	const prisma = makeScriptPrisma()
 
 	try {
-		const topicSlugs = parsed.topics.map((topic) => topic.slug)
-		const guideSlugs = parsed.guides.map((guide) => guide.slug)
-
-		const [existingTopics, existingGuides] = await Promise.all([
-			prisma.guideTopic.findMany({
-				where: { slug: { in: topicSlugs } },
-				select: {
-					id: true,
-					slug: true,
-					title: true,
-					shortDescription: true,
-					description: true,
-					projectSlug: true,
-				},
-			}),
-			prisma.guide.findMany({
-				where: { slug: { in: guideSlugs } },
-				select: {
-					id: true,
-					slug: true,
-					title: true,
-					description: true,
-					body: true,
-					projectSlug: true,
-					topicId: true,
-					// Current topic slug so the planner can detect a folder move even
-					// when the guide's content is otherwise unchanged.
-					topic: { select: { slug: true } },
-					sortOrder: true,
-					readingTime: true,
-					publishedAt: true,
-				},
-			}),
-		])
-
-		const topicsBySlug = new Map<string, ExistingTopic>(
-			existingTopics.map(({ slug, ...row }) => [slug, row])
-		)
-		const guidesBySlug = new Map<string, ExistingGuide>(
-			existingGuides.map(({ slug, topic, ...row }) => [
-				slug,
-				{ ...row, topicSlug: topic?.slug ?? null },
-			])
-		)
-
-		// Cross-table slug collisions the batch itself can't see: a guide file
-		// whose slug is already a topic in the DB (or vice versa). Postgres can't
-		// enforce this across two tables, so it's checked here before any write.
-		const crossTableSkips: SkippedFile[] = []
-		const [dbTopicSlugs, dbGuideSlugs] = await Promise.all([
-			prisma.guideTopic.findMany({
-				where: { slug: { in: guideSlugs } },
-				select: { slug: true },
-			}),
-			prisma.guide.findMany({
-				where: { slug: { in: topicSlugs } },
-				select: { slug: true },
-			}),
-		])
-		const takenByTopic = new Set(dbTopicSlugs.map((row) => row.slug))
-		const takenByGuide = new Set(dbGuideSlugs.map((row) => row.slug))
-
-		const importableGuides = parsed.guides.filter((guide) => {
-			if (!takenByTopic.has(guide.slug)) {
-				return true
-			}
-
-			crossTableSkips.push({
-				relativePath: guide.relativePath,
-				reason: `Slug "${guide.slug}" already belongs to a topic`,
-			})
-
-			return false
-		})
-		const importableTopics = parsed.topics.filter((topic) => {
-			if (!takenByGuide.has(topic.slug)) {
-				return true
-			}
-
-			crossTableSkips.push({
-				relativePath: topic.relativePath,
-				reason: `Slug "${topic.slug}" already belongs to a guide`,
-			})
-
-			return false
-		})
-
 		const plan = planGuideImport(
-			{ topics: importableTopics, guides: importableGuides },
-			{ topicsBySlug, guidesBySlug },
+			parsed,
+			await readStoredContent(prisma, {
+				topicSlugs: parsed.topics.map((topic) => topic.slug),
+				guideSlugs: parsed.guides.map((guide) => guide.slug),
+			}),
 			{ overwrite: isOverwrite }
 		)
-		const skipped = [...parsed.skipped, ...crossTableSkips, ...plan.skipped]
+		const skipped = [...parsed.skipped, ...plan.skipped]
 
 		for (const create of plan.topicCreates) {
 			console.log(`  + ${create.relativePath} → topic ${create.slug}`)
@@ -271,6 +276,12 @@ async function main(): Promise<void> {
 			console.log(
 				`  ~ ${update.relativePath} → topic ${update.slug} (${Object.keys(update.data).join(", ")})`
 			)
+
+			if (update.projectCascade.length > 0) {
+				console.log(
+					`      its new project also goes to: ${update.projectCascade.join(", ")}`
+				)
+			}
 		}
 		for (const create of plan.guideCreates) {
 			console.log(`  + ${create.relativePath} → ${create.slug}`)
@@ -312,82 +323,99 @@ async function main(): Promise<void> {
 			return
 		}
 
-		// Serializable matches the admin routes, so a concurrent admin edit can't
-		// slip a non-repeatable read between the plan's pre-query and these writes.
-		await prisma.$transaction(
-			async (tx) => {
-				for (const create of plan.topicCreates) {
-					await tx.guideTopic.create({
-						data: {
-							slug: create.slug,
-							title: create.title,
-							shortDescription: create.shortDescription,
-							description: create.description,
-							projectSlug: create.projectSlug,
-						},
-					})
-				}
-
-				for (const update of plan.topicUpdates) {
-					await tx.guideTopic.update({
-						where: { id: update.id },
-						data: update.data,
-					})
-				}
-
-				// Resolved after the topic writes so a guide can join a topic created
-				// in this same run. One `findMany` rather than a `findUnique` per
-				// topic, so the serializable transaction holds its lock for a single
-				// round-trip instead of N.
-				const topicRows = await tx.guideTopic.findMany({
-					where: { slug: { in: parsed.topics.map((topic) => topic.slug) } },
-					select: { id: true, slug: true },
+		await prisma.$transaction(async (tx) => {
+			for (const create of plan.topicCreates) {
+				await tx.guideTopic.create({
+					data: {
+						slug: create.slug,
+						title: create.title,
+						shortDescription: create.shortDescription,
+						description: create.description,
+						projectSlug: create.projectSlug,
+					},
 				})
-				const idBySlug = new Map(topicRows.map((row) => [row.slug, row.id]))
-				const folderToId = new Map<string, number>()
+			}
 
-				for (const topic of parsed.topics) {
-					const id = idBySlug.get(topic.slug)
+			for (const update of plan.topicUpdates) {
+				await tx.guideTopic.update({
+					where: { id: update.id },
+					data: update.data,
+				})
 
-					if (id != null) {
-						folderToId.set(topic.folder, id)
-					}
-				}
-
-				const topicIdFor = (folder: string | null): number | null =>
-					folder == null ? null : (folderToId.get(folder) ?? null)
-
-				for (const create of plan.guideCreates) {
-					await tx.guide.create({
-						data: {
-							slug: create.slug,
-							title: create.title,
-							description: create.description,
-							body: create.body,
-							projectSlug: create.projectSlug,
-							topicId: topicIdFor(create.topicFolder),
-							sortOrder: create.sortOrder,
-							readingTime: create.readingTime,
-							published: true,
-							// Authored, from the filename's date prefix — not the wall
-							// clock, so a re-import into a fresh DB reproduces the same
-							// dates rather than re-aging every guide to today.
-							publishedAt: create.publishedAt,
-						},
+				if (update.projectCascade.length > 0) {
+					await tx.guide.updateMany({
+						where: { slug: { in: [...update.projectCascade] } },
+						data: { projectSlug: update.data.projectSlug },
 					})
 				}
+			}
 
-				for (const update of plan.guideUpdates) {
-					await tx.guide.update({
-						where: { id: update.id },
-						// Topic membership comes from the folder on every run, so a moved
-						// file re-groups its guide without changing its URL.
-						data: { ...update.data, topicId: topicIdFor(update.topicFolder) },
-					})
+			// Resolved after the topic writes so a guide can join a topic created
+			// in this same run. One `findMany` rather than a `findUnique` per
+			// topic, so the serializable transaction holds its lock for a single
+			// round-trip instead of N.
+			const topicRows = await tx.guideTopic.findMany({
+				where: { slug: { in: parsed.topics.map((topic) => topic.slug) } },
+				select: { id: true, slug: true },
+			})
+			const idBySlug = new Map(topicRows.map((row) => [row.slug, row.id]))
+			const folderToId = new Map<string, number>()
+
+			for (const topic of parsed.topics) {
+				const id = idBySlug.get(topic.slug)
+
+				if (id != null) {
+					folderToId.set(topic.folder, id)
 				}
-			},
-			{ isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
-		)
+			}
+
+			const topicIdFor = (folder: string | null): number | null => {
+				if (folder == null) {
+					return null
+				}
+
+				const id = folderToId.get(folder)
+
+				// The plan skips the guides of a topic it can't write, so this is a
+				// topic deleted since the plan was made. Going on would ungroup them.
+				if (id == null) {
+					throw new Error(
+						`The topic for "${folder}" is no longer in the database. Nothing was written; run the import again.`
+					)
+				}
+
+				return id
+			}
+
+			for (const create of plan.guideCreates) {
+				await tx.guide.create({
+					data: {
+						slug: create.slug,
+						title: create.title,
+						description: create.description,
+						body: create.body,
+						projectSlug: create.projectSlug,
+						topicId: topicIdFor(create.topicFolder),
+						sortOrder: create.sortOrder,
+						readingTime: create.readingTime,
+						published: true,
+						// Authored, from the filename's date prefix — not the wall
+						// clock, so a re-import into a fresh DB reproduces the same
+						// dates rather than re-aging every guide to today.
+						publishedAt: create.publishedAt,
+					},
+				})
+			}
+
+			for (const update of plan.guideUpdates) {
+				await tx.guide.update({
+					where: { id: update.id },
+					// Topic membership comes from the folder on every run, so a moved
+					// file re-groups its guide without changing its URL.
+					data: { ...update.data, topicId: topicIdFor(update.topicFolder) },
+				})
+			}
+		}, SCRIPT_TRANSACTION_OPTIONS)
 
 		console.log(
 			`\nImport complete: ${plan.topicCreates.length + plan.guideCreates.length} created, ` +
@@ -395,17 +423,10 @@ async function main(): Promise<void> {
 		)
 
 		// Script writes bypass the app, so `unstable_cache` tags aren't busted.
-		const changed = [
-			...plan.topicCreates.map((row) => row.slug),
-			...plan.topicUpdates.map((row) => row.slug),
-			...plan.guideCreates.map((row) => row.slug),
-			...plan.guideUpdates.map((row) => row.slug),
-		]
-
 		console.log(
 			"\nChanged guides (paste into the admin dashboard's Revalidate panel):"
 		)
-		console.log(changed.join(", "))
+		console.log(changedGuidePages(plan).join(", "))
 	} finally {
 		await prisma.$disconnect()
 	}

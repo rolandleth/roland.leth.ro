@@ -51,8 +51,8 @@ model Post {
   // Re-add it only if a genuine slug-only query reappears.
 }
 
-// Kept in sync with `SECTIONS` in src/lib/sections.ts. Adding a new value
-// requires updating both and running a Prisma migration.
+// Kept in sync with `SECTIONS` in src/lib/db/sections.ts. Adding a new value
+// requires updating both and running `db:push`.
 enum Section {
   tech
   life
@@ -67,8 +67,8 @@ enum Section {
 // `GuideTopic` groups guides into a hub page; both live in the same flat
 // `/guides/:slug` URL namespace, so regrouping a guide never changes its URL.
 // Cross-table slug uniqueness (Guide vs GuideTopic) has no Postgres equivalent
-// across two tables — it's enforced in the app layer (`assertSlugAvailable`),
-// which the admin routes and the import planner share.
+// across two tables, so the admin routes and the import planner
+// (`planGuideImport`) each check it before they write.
 model GuideTopic {
   id               Int      @id @default(autoincrement())
   slug             String   @unique

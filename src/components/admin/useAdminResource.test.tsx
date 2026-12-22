@@ -572,6 +572,57 @@ describe("useAdminResource.remove", () => {
 		)
 	})
 
+	it("takes over from a save still running, whose late answer changes nothing", async () => {
+		const { push } = mockRouter()
+		window.confirm = vi.fn().mockReturnValue(true)
+		const resolvers: Array<(value: unknown) => void> = []
+		const signals: Array<AbortSignal | null | undefined> = []
+		// Ignores the abort, so the save's answer still lands after the delete
+		// began.
+		global.fetch = vi.fn().mockImplementation(
+			(_url: string, init: RequestInit) =>
+				new Promise((resolve) => {
+					resolvers.push(resolve)
+					signals.push(init.signal)
+				})
+		)
+		const ok = {
+			ok: true,
+			headers: new Headers(),
+			json: () => Promise.resolve({}),
+		}
+
+		const { result } = renderHook(() =>
+			useAdminResource({ resource: "posts", id: 7 })
+		)
+
+		let save: Promise<void> = Promise.resolve()
+		let removal: Promise<void> = Promise.resolve()
+		await act(async () => {
+			save = result.current.save({})
+		})
+		await act(async () => {
+			removal = result.current.remove()
+		})
+
+		expect(signals[0]?.aborted).toBe(true)
+
+		await act(async () => {
+			resolvers[0](ok)
+			await save
+		})
+
+		expect(push).not.toHaveBeenCalled()
+		expect(result.current.isSubmitting).toBe(true)
+
+		await act(async () => {
+			resolvers[1](ok)
+			await removal
+		})
+
+		expect(push).toHaveBeenCalledOnce()
+	})
+
 	it("falls back to the delete message for a rejection that isn't an Error", async () => {
 		mockRouter()
 		global.fetch = vi.fn().mockRejectedValue("offline")

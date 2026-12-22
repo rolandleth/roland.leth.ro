@@ -13,10 +13,11 @@
 // holds the same bytes and is reused, not re-uploaded (byte size is checked on
 // reuse as a hash-collision backstop) — a prod run after a local-DB test pass
 // doesn't re-push the same files. After a successful import, blobs under the
-// project's prefix that the new rows no longer reference (old keys of edited
-// images, strays from failed runs) are pruned unless `--no-prune` is passed or
-// the database is local: the store is shared with production, which may still
-// use them.
+// project's prefix that neither the new rows nor the ones they replaced reference
+// (older keys of edited images, strays from failed runs) are pruned unless
+// `--no-prune` is passed or the database is local: the store is shared with
+// production, which may still use them. The replaced version's images stay until
+// the next import, because the cached page shows them until it's revalidated.
 //
 // Targets prod by running with prod credentials (DATABASE_URL +
 // BLOB_READ_WRITE_TOKEN) in `.env`, the one file the scripts load; see
@@ -36,14 +37,17 @@ import {
 } from "@vercel/blob"
 import { ZodError } from "zod"
 import { Prisma, PrismaClient } from "@/generated/prisma/client"
-import { projectCreateSchema } from "@/lib/api/schemas"
 import {
 	toFaqCreate,
 	toLinkCreate,
 	toProductPageCreate,
 	toSectionCreate,
 } from "@/lib/db/projectMappers"
-import { makeScriptPrisma } from "@/lib/db/scriptPrisma"
+import { namedOutsideProject } from "@/lib/db/projectMediaReferences"
+import {
+	makeScriptPrisma,
+	SCRIPT_TRANSACTION_OPTIONS,
+} from "@/lib/db/scriptPrisma"
 import { blobStore } from "@/lib/import/blobStore"
 import {
 	formatBytes,
@@ -63,10 +67,12 @@ import {
 	contentHashFor,
 	describeDraftSkip,
 	draftManifestSlug,
-	forEachSectionImage,
+	hasSameContent,
 	isDraftManifest,
 	listManifestImagePaths,
 	parseManifest,
+	parseResolvedManifest,
+	projectImageUrls,
 	type ProjectManifest,
 	requiredProjectFields,
 	type RequiredProjectFields,
@@ -212,45 +218,45 @@ async function resolveImageUrls(
 	return syncImages(blobStore, imagePaths, loaded, existing, console.log)
 }
 
-/**
- * Collects every image URL the validated project data references — icon,
- * cardImage, ogImage, hero, and the section and step images — i.e. the set of
- * blobs that must survive the post-import orphan sweep. Omitting one here
- * deletes a freshly-uploaded blob as "orphaned", which is why the sections go
- * through the same `forEachSectionImage` walk as the upload.
- */
-function referencedImageUrls(
-	data: ReturnType<typeof projectCreateSchema.parse>
-): Set<string> {
-	const urls = new Set<string>()
-	const add = (value: string | null | undefined): void => {
-		if (value != null && value !== "") {
-			urls.add(value)
-		}
-	}
-
-	add(data.icon)
-	add(data.cardImage)
-	add(data.ogImage)
-	add(data.heroImage)
-	forEachSectionImage(data.sections, (image) => add(image.url))
-
-	return urls
-}
-
 // #endregion
 
 // #region DB
+
+/** What a project's write replaced, for the caller to act on once it's committed. */
+interface ReplacedProject {
+	/**
+	 * The admin-editable columns whose stored value the write replaced with a
+	 * different one (`changedColumns`); empty for a first import.
+	 */
+	columns: string[]
+	/** The images the stored row named (`projectImageUrls`). */
+	imageUrls: ReadonlySet<string>
+	/** The stored row already held this content (`hasSameContent`). */
+	isUnchanged: boolean
+}
+
+// Everything a project owns, in the order it was written, so two loads of the
+// same content compare equal.
+const EVERY_RELATION = {
+	sections: {
+		orderBy: { id: "asc" },
+		include: {
+			images: { orderBy: { id: "asc" } },
+			items: {
+				orderBy: { id: "asc" },
+				include: { images: { orderBy: { id: "asc" } } },
+			},
+		},
+	},
+	links: { orderBy: { id: "asc" } },
+	faqs: { orderBy: { id: "asc" } },
+} satisfies Prisma.ProjectInclude
 
 /**
  * Replaces the project at `slug` wholesale: delete-then-create inside a
  * transaction so a re-import fully refreshes it. The cascade on the relations
  * removes the old sections/images/links; without the delete, the create would
  * trip the unique `slug` constraint.
- *
- * Returns the admin-editable columns whose stored value the write replaced
- * with a different one (`changedColumns`), for the caller to report once the
- * write has committed; empty for a first import.
  */
 async function writeProject(
 	prisma: PrismaClient,
@@ -258,8 +264,8 @@ async function writeProject(
 	// The placement fields come from `parseManifest`, typed: the schema leaves
 	// them optional, and a default here would read as one the import doesn't
 	// have.
-	data: ReturnType<typeof projectCreateSchema.parse> & RequiredProjectFields
-): Promise<string[]> {
+	data: ReturnType<typeof parseResolvedManifest> & RequiredProjectFields
+): Promise<ReplacedProject> {
 	// Serializable matches the API routes (`POST /api/admin/projects` and `PUT
 	// /api/admin/projects/:id`) so a concurrent admin edit can't slip a
 	// non-repeatable read between this script's delete-and-create on the same
@@ -272,62 +278,88 @@ async function writeProject(
 	// abort leaves those blobs orphaned until a later run's `pruneOrphans`
 	// sweeps them — acceptable dead weight, not data loss. `processProject`
 	// logs `P2034` distinctly so a conflict isn't mistaken for a manifest typo.
-	return prisma.$transaction(
-		async (tx) => {
-			// Read inside the transaction, so the comparison sees the row the
-			// delete removes.
-			const stored = await tx.project.findUnique({ where: { slug } })
+	return prisma.$transaction(async (tx) => {
+		// Read inside the transaction, so the comparison sees the row the
+		// delete removes.
+		const stored = await tx.project.findUnique({
+			where: { slug },
+			include: EVERY_RELATION,
+		})
 
-			await tx.project.deleteMany({ where: { slug } })
-			const created = await tx.project.create({
-				data: {
-					name: data.name,
-					slug,
-					summary: data.summary,
-					metaTitle: data.metaTitle ?? null,
-					keywords: data.keywords ?? [],
-					// Nullable Json column: a bare `null` is reserved by Prisma for JSON
-					// filters, so the absent case writes SQL NULL via `Prisma.DbNull`.
-					offers: data.offers ?? Prisma.DbNull,
-					applicationCategory: data.applicationCategory ?? null,
-					bucket: data.bucket,
-					platformTags: data.platformTags,
-					role: data.role ?? null,
-					accentColor: data.accentColor ?? null,
-					icon: data.icon ?? null,
-					// Card and OG images, stored as authored. The card and OG tag resolve
-					// their fallbacks (`resolveCardImage` / `resolveOgImage`) at render
-					// time, so nothing is baked in here.
-					cardImage: data.cardImage ?? null,
-					ogImage: data.ogImage ?? null,
-					// Stored as authored — no first-image backfill. `heroImage` is the
-					// detail-page hero (used only when a project has no sections), and the
-					// card/OG resolvers (`resolveCardImage` / `resolveOgImage`) already
-					// fall through to the first section image at render time, so a null
-					// hero never yields an empty card.
-					heroImage: data.heroImage ?? null,
-					prominence: data.prominence,
-					pageLayout: data.pageLayout,
-					status: data.status,
-					isOwnApp: data.isOwnApp,
-					date: data.date ?? null,
-					// Imports honour the authored `sortOrder` verbatim — unlike the
-					// admin create route, which shifts siblings to make room. The
-					// manifest author owns gallery ordering across the whole batch.
-					sortOrder: data.sortOrder ?? 0,
-					...toProductPageCreate(data),
-					sections: toSectionCreate(data.sections),
-					links: toLinkCreate(data.links),
-					faqs: toFaqCreate(data.faqs),
-				},
+		await tx.project.deleteMany({ where: { slug } })
+		const created = await tx.project.create({
+			include: EVERY_RELATION,
+			data: {
+				// Kept, as an edit in the admin would.
+				createdAt: stored?.createdAt,
+				name: data.name,
+				slug,
+				summary: data.summary,
+				metaTitle: data.metaTitle ?? null,
+				keywords: data.keywords ?? [],
+				// Nullable Json column: a bare `null` is reserved by Prisma for JSON
+				// filters, so the absent case writes SQL NULL via `Prisma.DbNull`.
+				offers: data.offers ?? Prisma.DbNull,
+				applicationCategory: data.applicationCategory ?? null,
+				bucket: data.bucket,
+				platformTags: data.platformTags,
+				role: data.role ?? null,
+				accentColor: data.accentColor ?? null,
+				icon: data.icon ?? null,
+				// Card and OG images, stored as authored. The card and OG tag resolve
+				// their fallbacks (`resolveCardImage` / `resolveOgImage`) at render
+				// time, so nothing is baked in here.
+				cardImage: data.cardImage ?? null,
+				ogImage: data.ogImage ?? null,
+				// Stored as authored — no first-image backfill. `heroImage` is the
+				// detail-page hero (used only when a project has no sections), and the
+				// card/OG resolvers (`resolveCardImage` / `resolveOgImage`) already
+				// fall through to the first section image at render time, so a null
+				// hero never yields an empty card.
+				heroImage: data.heroImage ?? null,
+				prominence: data.prominence,
+				pageLayout: data.pageLayout,
+				status: data.status,
+				isOwnApp: data.isOwnApp,
+				date: data.date ?? null,
+				// Imports honour the authored `sortOrder` verbatim — unlike the
+				// admin create route, which shifts siblings to make room. The
+				// manifest author owns gallery ordering across the whole batch. A
+				// manifest without one leaves the project where it is, or puts a new
+				// one last, as the admin does.
+				sortOrder:
+					data.sortOrder ?? stored?.sortOrder ?? (await tx.project.count()),
+				...toProductPageCreate(data),
+				sections: toSectionCreate(data.sections),
+				links: toLinkCreate(data.links),
+				faqs: toFaqCreate(data.faqs),
+			},
+		})
+
+		if (stored == null) {
+			return {
+				columns: [],
+				imageUrls: new Set<string>(),
+				isUnchanged: false,
+			}
+		}
+
+		const isUnchanged = hasSameContent(stored, created)
+
+		// The sitemap's last-change date shouldn't move for a page that didn't.
+		if (isUnchanged) {
+			await tx.project.update({
+				where: { id: created.id },
+				data: { updatedAt: stored.updatedAt },
 			})
+		}
 
-			return stored == null
-				? []
-				: changedColumns(stored, created, ADMIN_EDITED_PROJECT_COLUMNS)
-		},
-		{ isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
-	)
+		return {
+			columns: changedColumns(stored, created, ADMIN_EDITED_PROJECT_COLUMNS),
+			imageUrls: projectImageUrls(stored),
+			isUnchanged,
+		}
+	}, SCRIPT_TRANSACTION_OPTIONS)
 }
 
 // #endregion
@@ -433,7 +465,7 @@ async function processProject(
 		const validationManifest = resolveManifestImageRefs(manifest, (localPath) =>
 			syntheticBlobUrl(slug, localPath)
 		)
-		projectCreateSchema.parse(validationManifest)
+		parseResolvedManifest(validationManifest)
 
 		const imagePaths = listManifestImagePaths(manifest)
 		const loaded = await loadImages(projectDir, slug, imagePaths)
@@ -470,7 +502,7 @@ async function processProject(
 			return url
 		})
 		// Re-validate with the real Blob URLs in place, then persist.
-		const data = projectCreateSchema.parse(resolved)
+		const data = parseResolvedManifest(resolved)
 
 		// The dry-run branch above already returned, so a live run always has a
 		// client. Guard explicitly (rather than `prisma!`) so a future reorder or
@@ -483,25 +515,29 @@ async function processProject(
 			...data,
 			...requiredProjectFields(manifest),
 		})
-		console.log(`  ✓ imported "${manifest.name}"`)
+		console.log(
+			`  ✓ imported "${manifest.name}"${replaced.isUnchanged ? " (no changes)" : ""}`
+		)
 
-		if (replaced.length > 0) {
+		if (replaced.columns.length > 0) {
 			// Either an admin edit or the manifest's own change; only the author
 			// knows which, so the line names the fields, not the values.
 			console.warn(
-				`  ! replaced the stored ${replaced.join(", ")}: an admin edit to any of these is gone, since the manifest wins on a re-import`
+				`  ! replaced the stored ${replaced.columns.join(", ")}: an admin edit to any of these is gone, since the manifest wins on a re-import`
 			)
 		}
 
 		if (!isPruneDisabled) {
-			// Only after a successful write: blobs the new rows no longer
-			// reference (old keys of edited images, legacy non-content-addressed
-			// keys, strays from runs whose DB write failed) are otherwise
-			// permanent dead weight on the 1 GB free tier.
+			// Only after a successful write: blobs neither the new rows nor the ones
+			// they replaced reference (older keys of edited images, legacy
+			// non-content-addressed keys, strays from runs whose DB write failed)
+			// are otherwise permanent dead weight on the 1 GB free tier.
 			await sweepProjectImages({
 				store: blobStore,
 				slug,
-				referencedUrls: referencedImageUrls(data),
+				referencedUrls: projectImageUrls(data),
+				replacedUrls: replaced.imageUrls,
+				namedElsewhere: namedOutsideProject(prisma, slug),
 				isLocalDatabase: database.isLocal,
 				log: console.log,
 				warn: console.warn,

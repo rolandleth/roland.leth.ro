@@ -13,7 +13,7 @@ import {
 	ProjectSectionKind,
 	ProjectSectionLayout,
 } from "@/generated/prisma/enums"
-import { IMAGE_TEXT_MAX_CHARS } from "@/lib/api/schemas"
+import { IMAGE_TEXT_MAX_CHARS } from "@/lib/api/limits"
 
 export interface SectionImage {
 	_key: string
@@ -228,6 +228,26 @@ function SectionCard({
 							: `${section.items.length} steps, edited in the project manifest. Saving here keeps them as they are.`}
 					</p>
 				)}
+
+				{/* The API refuses steps on any other kind, and no other control
+				    shows them, so without this the save fails over something the
+				    author can't see. */}
+				{section.kind !== ProjectSectionKind.steps &&
+					section.items.length > 0 && (
+						<div className="flex flex-wrap items-center gap-3">
+							<p className="text-secondary text-sm">
+								This section still has {section.items.length} steps, and only a
+								steps section can. Remove them to save, or switch the kind back.
+							</p>
+							<button
+								type="button"
+								onClick={() => onPatch({ items: [] })}
+								className="admin-delete-btn"
+							>
+								Remove steps
+							</button>
+						</div>
+					)}
 
 				<div className="flex flex-col gap-1.5">
 					<span className="text-secondary text-sm font-medium">

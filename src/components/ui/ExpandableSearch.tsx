@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from "framer-motion"
 import { Search, X } from "lucide-react"
 import { useRef, useState } from "react"
 import { useClickOutside } from "./useClickOutside"
+import { useReturnFocus } from "./useReturnFocus"
 
 interface Props {
 	placeholder: string
@@ -25,10 +26,16 @@ export default function ExpandableSearch({
 	const [isOpen, setIsOpen] = useState(initialValue.length > 0)
 	const inputRef = useRef<HTMLInputElement>(null)
 	const formRef = useRef<HTMLFormElement>(null)
+	const { triggerRef, returnFocus } = useReturnFocus()
 
 	function handleClose() {
 		setIsOpen(false)
 		onClose?.()
+	}
+
+	function handleCancel() {
+		returnFocus()
+		handleClose()
 	}
 
 	// An outside click collapses an idle search only. With a query applied, the
@@ -58,7 +65,7 @@ export default function ExpandableSearch({
 
 	function handleKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
 		if (event.key === "Escape") {
-			handleClose()
+			handleCancel()
 		}
 	}
 
@@ -95,12 +102,13 @@ export default function ExpandableSearch({
 							name="q"
 							defaultValue={initialValue}
 							placeholder={placeholder}
+							aria-label={placeholder}
 							onKeyDown={handleKeyDown}
 							className="border-border focus:border-accent w-40 border-b bg-transparent pb-0.5 text-sm transition-colors outline-none placeholder:opacity-40"
 						/>
 						<button
 							type="button"
-							onClick={handleClose}
+							onClick={handleCancel}
 							aria-label="Cancel search"
 							className="text-secondary cursor-pointer transition-colors hover:text-(--color-accent)"
 						>
@@ -109,6 +117,7 @@ export default function ExpandableSearch({
 					</motion.form>
 				) : (
 					<motion.button
+						ref={triggerRef}
 						key="icon"
 						type="button"
 						onClick={() => setIsOpen(true)}

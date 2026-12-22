@@ -39,7 +39,7 @@ describe("resolveLastArg", () => {
 		"refuses %j rather than guessing",
 		(value) => {
 			expect(resolveLastArg(value)).toEqual({
-				problem: `"${value}" is not a valid --last. Use --last=<last> with a whole number of 0 or more; 0 imports every file.`,
+				problem: `--last takes a whole number, such as --last=20, or --last=0 for every file. It got "${value}".`,
 			})
 		}
 	)
@@ -192,7 +192,25 @@ describe("parseRecentPostFiles", () => {
 		expect(result.skipped).toEqual([
 			{
 				filename: "2026-03-01-copy.md",
-				reason: "Duplicate slug within this batch",
+				// The old file is outside the window, so only this line names it.
+				reason:
+					'Duplicate slug within this batch: "shared-slug" is also in 2025-06-01-original.md',
+			},
+		])
+	})
+
+	it("reports a same-day slug reuse even when the window cuts one of the two", () => {
+		const files = [
+			postFile("2026-02-01-a new one.md", "shared-slug"),
+			postFile("2026-02-01-original.md", "shared-slug"),
+		]
+		const result = parseRecentPostFiles(files, 1)
+
+		expect(result.parsed).toEqual([])
+		expect(result.skipped).toEqual([
+			{
+				filename: "2026-02-01-original.md",
+				reason: expect.stringContaining("2026-02-01-a new one.md"),
 			},
 		])
 	})

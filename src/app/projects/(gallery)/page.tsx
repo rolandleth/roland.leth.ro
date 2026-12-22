@@ -10,10 +10,10 @@ import type { Metadata } from "next"
 
 export const metadata: Metadata = buildPageMetadata({
 	title: "Projects",
-	// Names the two current apps and the author: this page ranks for "roland
-	// leth apps" and little else, and the snippet bolds the words the query has.
+	// Names the current apps and the author: this page ranks for "roland leth
+	// apps" and little else, and the snippet bolds the words the query has.
 	description:
-		"Reckon, a decision journal for iPhone and iPad; Continuum, private 1:1 notes for managers on Mac; and the other apps and tools Roland Leth has built or led.",
+		"Apps by Roland Leth: Digest, a food journal; Weekly Gym, a workout planner; Reckon, a decision journal; Continuum, 1:1 notes for managers; and earlier work.",
 	path: "/projects",
 })
 

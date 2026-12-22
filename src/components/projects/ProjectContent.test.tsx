@@ -1,5 +1,5 @@
 import { render, screen, within } from "@testing-library/react"
-import { beforeAll, describe, expect, it, vi } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import {
 	PlatformBucket,
 	PlatformTag,
@@ -34,14 +34,6 @@ function makeImage(id: number, caption: string): ProjectImage {
 		sortOrder: id,
 	}
 }
-
-// happy-dom doesn't implement scrollIntoView; the tablist effect calls it when
-// the active tab changes.
-beforeAll(() => {
-	if (typeof HTMLElement.prototype.scrollIntoView !== "function") {
-		HTMLElement.prototype.scrollIntoView = () => {}
-	}
-})
 
 function makeSection(
 	id: number,
@@ -164,6 +156,68 @@ describe("ProjectContent — tablist keyboard nav (Phase 8 a11y)", () => {
 	})
 })
 
+describe("ProjectContent — section panel", () => {
+	function renderSections(...titles: string[]) {
+		const sections = titles.map((title, i) => makeSection(i + 1, title))
+
+		render(
+			<ProjectContent
+				project={makeProject({ sections })}
+				renderedDescriptions={sections.map((s) => (
+					<p key={s.id}>{s.description}</p>
+				))}
+				renderedFaqAnswers={[]}
+				guides={[]}
+			/>
+		)
+	}
+
+	// Not `toBeVisible`: the page fades in from opacity 0, which counts as
+	// invisible for everything in it.
+	function isHidden(text: string) {
+		return screen.getByText(text).closest("[hidden]") != null
+	}
+
+	it("points every tab at a panel that exists", () => {
+		renderSections("Overview", "Features")
+		const panel = screen.getByRole("tabpanel")
+
+		for (const tab of screen.getAllByRole("tab")) {
+			expect(tab).toHaveAttribute("aria-controls", panel.id)
+		}
+	})
+
+	it("names the panel after the selected tab", async () => {
+		renderSections("Overview", "Features")
+
+		await user.click(screen.getByRole("tab", { name: "Features" }))
+
+		expect(
+			screen.getByRole("tabpanel", { name: "Features" })
+		).toBeInTheDocument()
+	})
+
+	it("keeps every description in the page and shows the selected one", async () => {
+		// The hidden ones are there for crawlers.
+		renderSections("Overview", "Features")
+
+		expect(isHidden("Description for Overview")).toBe(false)
+		expect(isHidden("Description for Features")).toBe(true)
+
+		await user.click(screen.getByRole("tab", { name: "Features" }))
+
+		expect(isHidden("Description for Overview")).toBe(true)
+		expect(isHidden("Description for Features")).toBe(false)
+	})
+
+	it("isn't a tab panel when there are no tabs", () => {
+		renderSections("Overview")
+
+		expect(screen.queryByRole("tabpanel")).not.toBeInTheDocument()
+		expect(isHidden("Description for Overview")).toBe(false)
+	})
+})
+
 describe("ProjectContent — null accentColor", () => {
 	// Regression guard for the icon-fallback color-mix: a previous version
 	// interpolated the raw nullable `accentColor` instead of the `accent`
@@ -272,8 +326,20 @@ describe("ProjectContent — cross-section gallery navigation", () => {
 
 	it("scrolls the newly active tab into view when the lightbox crosses sections", async () => {
 		renderGallery()
+		const tablist = screen.getByRole("tablist")
 		const betaTab = screen.getByRole("tab", { name: "Beta" })
-		const scrollIntoView = vi.spyOn(betaTab, "scrollIntoView")
+		// The tab ends 60px past the list's right edge.
+		vi.spyOn(tablist, "getBoundingClientRect").mockReturnValue(
+			new DOMRect(0, 0, 200, 40)
+		)
+		vi.spyOn(betaTab, "getBoundingClientRect").mockReturnValue(
+			new DOMRect(180, 0, 80, 40)
+		)
+		// Only the tab list may move: `scrollIntoView` also scrolls the window
+		// when the tabs are off screen, which a dot or an arrow under a tall
+		// screenshot can leave them.
+		const scrollIntoView = vi.fn()
+		betaTab.scrollIntoView = scrollIntoView
 
 		await user.click(screen.getByRole("button", { name: /enlarge alpha one/i }))
 		const dialog = screen.getByRole("dialog")
@@ -281,7 +347,29 @@ describe("ProjectContent — cross-section gallery navigation", () => {
 		await user.click(next) // Alpha two
 		await user.click(next) // crosses into Beta
 
-		expect(scrollIntoView).toHaveBeenCalled()
+		expect(tablist.scrollLeft).toBe(60)
+		expect(scrollIntoView).not.toHaveBeenCalled()
+	})
+
+	it("returns focus to the button that opened the lightbox when nothing was paged", async () => {
+		renderGallery()
+		await user.click(screen.getByRole("button", { name: /enlarge alpha one/i }))
+		await user.keyboard("{Escape}")
+
+		expect(
+			screen.getByRole("button", { name: /enlarge alpha one/i })
+		).toHaveFocus()
+	})
+
+	it("focuses the slide the lightbox was closed on, after paging", async () => {
+		// The button that opened it is gone: only the centred slide is one.
+		renderGallery()
+		await user.click(screen.getByRole("button", { name: /enlarge alpha one/i }))
+		await user.keyboard("{ArrowRight}{ArrowRight}{Escape}")
+
+		expect(
+			screen.getByRole("button", { name: /enlarge beta one/i })
+		).toHaveFocus()
 	})
 })
 

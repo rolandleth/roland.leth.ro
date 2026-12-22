@@ -92,12 +92,24 @@ export default function ProjectSectionCarousel({
 		return () => controls.stop()
 	}, [index, width, prefersReducedMotion, x])
 
+	// Puts a drag that didn't change the slide back where it started.
+	function returnToSlide() {
+		const target = -index * width
+
+		if (prefersReducedMotion) {
+			x.set(target)
+			return
+		}
+
+		animate(x, target, SNAP_SPRING)
+	}
+
 	// Translate a released drag into a slide. Snap to whichever slide the strip is
 	// closest to; a fast flick that didn't quite cross the midpoint still advances
-	// one slide in its direction.
+	// one slide in its direction, and one back the way it came stays.
 	function handleDragEnd(_event: unknown, info: PanInfo) {
 		if (!canNavigate || width === 0) {
-			animate(x, -index * width, SNAP_SPRING)
+			returnToSlide()
 			return
 		}
 
@@ -109,13 +121,14 @@ export default function ProjectSectionCarousel({
 			target = Math.max(settled, index + 1)
 		} else if (flick === "prev") {
 			target = Math.min(settled, index - 1)
+		} else if (flick === "cancel") {
+			target = index
 		}
 
 		target = clamp(target, 0, images.length - 1)
 
 		if (target === index) {
-			// Fell short — rubber-band back to the current slide.
-			animate(x, -index * width, SNAP_SPRING)
+			returnToSlide()
 			return
 		}
 

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { z } from "zod"
 import { parseJsonBody } from "@/lib/api/apiErrors"
 import { requireAdmin } from "@/lib/api/requireAdmin"
+import { prisma } from "@/lib/db/db"
 import { revalidateGuideSlugs } from "@/lib/db/guideRevalidation"
 import { revalidateAllGuides } from "@/lib/db/guides"
 import { expirePost, revalidateAllPosts } from "@/lib/db/posts"
@@ -59,13 +60,19 @@ interface SkippedEntries {
 interface Outcome {
 	applied: "all" | string[]
 	skipped: SkippedEntries | null
+	/**
+	 * Applied entries no row has. Their pages are dropped all the same, since
+	 * naming a deleted page is how it gets cleared, but a typo looks identical, so
+	 * the panel has to say it.
+	 */
+	unmatched: string[]
 }
 
-function applyPostsRevalidation(posts: Selection): Outcome {
+async function applyPostsRevalidation(posts: Selection): Promise<Outcome> {
 	if (posts === "all") {
 		revalidateAllPosts()
 
-		return { applied: "all", skipped: null }
+		return { applied: "all", skipped: null, unmatched: [] }
 	}
 
 	const applied: string[] = []
@@ -91,35 +98,91 @@ function applyPostsRevalidation(posts: Selection): Outcome {
 			skipped.length > 0
 				? { entries: skipped, reason: "post entries must be section/slug" }
 				: null,
+		unmatched: await findUnmatched(applied, async () => {
+			const rows = await prisma.post.findMany({
+				where: { slug: { in: applied.map((entry) => entry.split("/")[1]) } },
+				select: { section: true, slug: true },
+			})
+
+			return rows.map((row) => `${row.section}/${row.slug}`)
+		}),
 	}
 }
 
-function applyProjectsRevalidation(projects: Selection): Outcome {
+async function applyProjectsRevalidation(
+	projects: Selection
+): Promise<Outcome> {
 	if (projects === "all") {
 		revalidateAllProjects()
 
-		return { applied: "all", skipped: null }
+		return { applied: "all", skipped: null, unmatched: [] }
 	}
 
 	for (const slug of projects) {
 		expireProject(slug)
 	}
 
-	return { applied: projects, skipped: null }
+	return {
+		applied: projects,
+		skipped: null,
+		unmatched: await findUnmatched(projects, async () => {
+			const rows = await prisma.project.findMany({
+				where: { slug: { in: projects } },
+				select: { slug: true },
+			})
+
+			return rows.map((row) => row.slug)
+		}),
+	}
+}
+
+/**
+ * The entries no stored row matches. A failed lookup only costs the warning: the
+ * pages are already dropped, so it's logged and not reported as a failure.
+ */
+async function findUnmatched(
+	entries: string[],
+	loadStored: () => Promise<string[]>
+): Promise<string[]> {
+	if (entries.length === 0) {
+		return []
+	}
+
+	try {
+		const stored = new Set(await loadStored())
+
+		return entries.filter((entry) => !stored.has(entry))
+	} catch (error) {
+		// eslint-disable-next-line no-console
+		console.warn(`${TAG} couldn't check which entries exist`, error)
+
+		return []
+	}
 }
 
 async function applyGuidesRevalidation(guides: Selection): Promise<Outcome> {
 	if (guides === "all") {
 		revalidateAllGuides()
 
-		return { applied: "all", skipped: null }
+		return { applied: "all", skipped: null, unmatched: [] }
 	}
 
 	// Busts each slug's detail page and, for any slug that is a guide, its parent
 	// topic hub (whose list would otherwise serve the guide's old title/summary).
-	await revalidateGuideSlugs(guides)
+	const guideSlugs = await revalidateGuideSlugs(guides)
 
-	return { applied: guides, skipped: null }
+	return {
+		applied: guides,
+		skipped: null,
+		unmatched: await findUnmatched(guides, async () => {
+			const topics = await prisma.guideTopic.findMany({
+				where: { slug: { in: guides } },
+				select: { slug: true },
+			})
+
+			return [...guideSlugs, ...topics.map((topic) => topic.slug)]
+		}),
+	}
 }
 
 /** Collapses applied arrays to counts so a big batch doesn't flood the log line. */
@@ -163,6 +226,7 @@ export async function POST(request: Request): Promise<NextResponse> {
 	const { posts, projects, guides } = parsed
 	const applied: Partial<Record<ResourceKey, Outcome["applied"]>> = {}
 	const skipped: Partial<Record<ResourceKey, SkippedEntries>> = {}
+	const unmatched: Partial<Record<ResourceKey, string[]>> = {}
 	const errors: Partial<Record<ResourceKey, string>> = {}
 
 	// Each resource is busted independently: `revalidateTag` isn't transactional,
@@ -179,6 +243,10 @@ export async function POST(request: Request): Promise<NextResponse> {
 
 			if (outcome.skipped != null) {
 				skipped[key] = outcome.skipped
+			}
+
+			if (outcome.unmatched.length > 0) {
+				unmatched[key] = outcome.unmatched
 			}
 		} catch (error) {
 			// Generic message to the client (admin-only, but no reason to echo DB
@@ -210,6 +278,7 @@ export async function POST(request: Request): Promise<NextResponse> {
 	console.info(`${TAG} ${hasErrors ? "partial" : "success"}`, {
 		applied: summariseApplied(applied),
 		skipped: summariseSkipped(skipped),
+		unmatched,
 		errors: Object.keys(errors),
 	})
 
@@ -219,7 +288,7 @@ export async function POST(request: Request): Promise<NextResponse> {
 	// batch so the panel can surface the errored resource without discarding the
 	// ones that landed.
 	return NextResponse.json(
-		{ ok: !hasErrors, applied, skipped, errors },
+		{ ok: !hasErrors, applied, skipped, unmatched, errors },
 		{ status: hasErrors ? 207 : 200 }
 	)
 }

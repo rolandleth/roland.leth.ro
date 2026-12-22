@@ -4,7 +4,7 @@ import {
 	ProjectProminence,
 	ProjectStatus,
 } from "@/generated/prisma/enums"
-import { PRODUCT_PAGE_TEXT_KEYS } from "@/lib/api/schemas"
+import { PRODUCT_PAGE_TEXT_KEYS } from "@/lib/api/limits"
 import {
 	ADMIN_EDITED_PROJECT_COLUMNS,
 	blobKeyFor,
@@ -14,11 +14,14 @@ import {
 	describeDraftSkip,
 	draftManifestSlug,
 	forEachSectionImage,
+	hasSameContent,
 	isLocalImageRef,
+	parseResolvedManifest,
 	listManifestImagePaths,
 	isDraftManifest,
 	parseManifest,
 	placeholderBlobUrl,
+	projectImageUrls,
 	type ProjectManifest,
 	requiredProjectFields,
 	requireManifestSlug,
@@ -788,6 +791,33 @@ describe("listManifestImagePaths", () => {
 
 // #endregion
 
+// #region projectImageUrls
+
+describe("projectImageUrls", () => {
+	it("collects every image a project names, top level and sections", () => {
+		expect(
+			projectImageUrls({
+				icon: "icon",
+				cardImage: "card",
+				ogImage: "og",
+				heroImage: "hero",
+				sections: [
+					{ images: [{ url: "a" }], items: [{ images: [{ url: "a1" }] }] },
+					{ images: [{ url: "b" }] },
+				],
+			})
+		).toEqual(new Set(["icon", "card", "og", "hero", "a", "a1", "b"]))
+	})
+
+	it("leaves out the images a project doesn't set", () => {
+		expect(
+			projectImageUrls({ icon: null, cardImage: "", heroImage: "hero" })
+		).toEqual(new Set(["hero"]))
+	})
+})
+
+// #endregion
+
 // #region forEachSectionImage
 
 describe("forEachSectionImage", () => {
@@ -1032,7 +1062,121 @@ describe("changedColumns", () => {
 	})
 })
 
+describe("changedColumns with a list", () => {
+	it("compares the values, not the array", () => {
+		const keys = ["platformTags"] as const
+
+		expect(
+			changedColumns(
+				{ platformTags: ["iOS", "iPad"] },
+				{ platformTags: ["iOS", "iPad"] },
+				keys
+			)
+		).toEqual([])
+		expect(
+			changedColumns(
+				{ platformTags: ["iOS", "iPad"] },
+				{ platformTags: ["iOS"] },
+				keys
+			)
+		).toEqual(["platformTags"])
+	})
+})
+
+describe("hasSameContent", () => {
+	const stored = {
+		id: 1,
+		name: "Reckon",
+		updatedAt: new Date("2026-01-01"),
+		offers: [{ name: "Monthly", price: "2" }],
+		sections: [
+			{ id: 5, projectId: 1, title: "Why", images: [{ id: 9, url: "a" }] },
+		],
+	}
+	const rewritten = {
+		id: 2,
+		name: "Reckon",
+		updatedAt: new Date("2026-12-22"),
+		// Another key order, which the JSON column doesn't keep.
+		offers: [{ price: "2", name: "Monthly" }],
+		sections: [
+			{ id: 6, projectId: 2, title: "Why", images: [{ id: 10, url: "a" }] },
+		],
+	}
+
+	it("ignores what the database gives each row", () => {
+		expect(hasSameContent(stored, rewritten)).toBe(true)
+	})
+
+	it("sees a change deep in a section", () => {
+		const edited = structuredClone(rewritten)
+		edited.sections[0].images[0].url = "b"
+
+		expect(hasSameContent(stored, edited)).toBe(false)
+	})
+
+	it("sees an added section", () => {
+		const longer = {
+			...rewritten,
+			sections: [...rewritten.sections, ...rewritten.sections],
+		}
+
+		expect(hasSameContent(stored, longer)).toBe(false)
+	})
+})
+
+describe("parseResolvedManifest", () => {
+	const manifest = {
+		name: "Reckon",
+		slug: "reckon",
+		summary: "A summary.",
+		bucket: "iOS",
+		platformTags: ["iOS"],
+		sections: [
+			{ kind: "text", layout: "stacked", title: "Why", description: "Text." },
+		],
+	}
+
+	/** Loosely typed, as a manifest is: these are the author's mistakes. */
+	function parse(overrides: Record<string, unknown>) {
+		return parseResolvedManifest({
+			...manifest,
+			...overrides,
+		} as unknown as ProjectManifest)
+	}
+
+	it("returns the parsed data when every key is known", () => {
+		expect(parse({ heroHeadline: " Hi " })).toMatchObject({
+			name: "Reckon",
+			heroHeadline: "Hi",
+		})
+	})
+
+	it("refuses a misspelled field and names it", () => {
+		// Dropped, it would clear the stored headline.
+		expect(() => parse({ heroHeadlin: "Hi" })).toThrow(/sets heroHeadlin,/)
+	})
+
+	it("names an unknown key inside a section by its path", () => {
+		const [section] = manifest.sections
+
+		expect(() =>
+			parse({ sections: [{ ...section, subtitle: "Dropped" }] })
+		).toThrow(/sets sections\[0\]\.subtitle,/)
+	})
+
+	it("allows `isDraft: false`, which only the script reads", () => {
+		expect(() => parse({ isDraft: false })).not.toThrow()
+	})
+})
+
 describe("ADMIN_EDITED_PROJECT_COLUMNS", () => {
+	it("covers the bucket and the tags, which the admin form edits", () => {
+		expect(ADMIN_EDITED_PROJECT_COLUMNS).toEqual(
+			expect.arrayContaining(["bucket", "platformTags"])
+		)
+	})
+
 	it("covers every product-page text field, which the admin form and the manifest both write", () => {
 		expect(ADMIN_EDITED_PROJECT_COLUMNS).toEqual(
 			expect.arrayContaining([...PRODUCT_PAGE_TEXT_KEYS])

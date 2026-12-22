@@ -34,6 +34,24 @@ describe("errorDetails", () => {
 		})
 	})
 
+	it("keeps the cause, which JSON.stringify drops from an Error", () => {
+		const error = new TypeError("fetch failed", {
+			cause: new Error("connect ECONNREFUSED"),
+		})
+
+		expect(JSON.parse(JSON.stringify(errorDetails(error)))).toMatchObject({
+			message: "fetch failed",
+			cause: { name: "Error", message: "connect ECONNREFUSED" },
+		})
+	})
+
+	it("stays serializable when an error is its own cause", () => {
+		const error = new Error("loop")
+		error.cause = error
+
+		expect(() => JSON.stringify(errorDetails(error))).not.toThrow()
+	})
+
 	it("omits stack (and name) for a non-Error value", () => {
 		// `toStrictEqual`, not `toEqual` — the two treat a missing key and an
 		// explicit `key: undefined` as different, and only the strict form

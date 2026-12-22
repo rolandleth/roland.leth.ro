@@ -29,3 +29,8 @@ export function blogPagePath(section: Section, page: number): string {
 
 	return page <= 1 ? base : `${base}/p/${page}`
 }
+
+/** A post's canonical path. Its markdown copy sits at the same path plus `.md`. */
+export function postPath(post: { section: Section; slug: string }): string {
+	return `/blog/${post.section}/${post.slug}`
+}

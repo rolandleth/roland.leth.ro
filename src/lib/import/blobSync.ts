@@ -7,6 +7,7 @@
 
 import { blobPrefixFor } from "@/lib/import/projectImport"
 import { errorMessage } from "@/lib/utils/errorMessage"
+import type { NamedElsewhere } from "@/lib/import/postMediaRun"
 
 /** A blob already in the store, as the reuse and prune paths need it. */
 export type StoredBlob = {
@@ -245,15 +246,27 @@ export async function syncImages(
  * `referencedUrls` what must survive. Returns the number of blobs deleted.
  * Errors propagate raw; the caller decides whether a failed sweep fails the
  * import (it shouldn't — orphans cost storage, not correctness).
+ *
+ * @param namedElsewhere Asked about the orphans before any delete: one that a
+ *   post, a guide or another project names stays (`namedOutsideProject`).
  */
 export async function pruneOrphans(
 	store: BlobStore,
 	slug: string,
 	referencedUrls: ReadonlySet<string>,
+	namedElsewhere: NamedElsewhere,
 	log: Logger
 ): Promise<number> {
 	const stored = await listBlobs(store, blobPrefixFor(slug))
-	const orphans = stored.filter((blob) => !referencedUrls.has(blob.url))
+	const unreferenced = stored.filter((blob) => !referencedUrls.has(blob.url))
+	const named = await namedElsewhere(unreferenced.map((blob) => blob.url))
+	const orphans = unreferenced.filter((blob) => !named.has(blob.url))
+
+	for (const blob of unreferenced) {
+		if (named.has(blob.url)) {
+			log(`  · kept ${blob.pathname}: other content names it`)
+		}
+	}
 
 	await deleteBlobs(store, orphans, log, "pruned")
 
@@ -272,16 +285,22 @@ export const LOCAL_DATABASE_KEEPS_FILES =
  * (`pruneOrphans`). Skipped with a line on a local database
  * (`isLocalDatabaseUrl`); production's own import of the project deletes them.
  * A failed sweep warns and doesn't fail the import: the rows are already live.
+ *
+ * @param replacedUrls The images of the version this import replaced. They stay
+ *   until the project's next import, since the cached page keeps showing that
+ *   version until it's revalidated, which happens after the script ends.
  */
 export async function sweepProjectImages(options: {
 	store: BlobStore
 	slug: string
 	referencedUrls: ReadonlySet<string>
+	replacedUrls: ReadonlySet<string>
+	namedElsewhere: NamedElsewhere
 	isLocalDatabase: boolean
 	log: Logger
 	warn: Logger
 }): Promise<void> {
-	const { store, slug, referencedUrls, isLocalDatabase, log, warn } = options
+	const { store, slug, isLocalDatabase, log, warn } = options
 
 	if (isLocalDatabase) {
 		log(LOCAL_DATABASE_KEEPS_FILES)
@@ -289,8 +308,16 @@ export async function sweepProjectImages(options: {
 		return
 	}
 
+	const keptUrls = new Set([...options.referencedUrls, ...options.replacedUrls])
+
 	try {
-		const pruned = await pruneOrphans(store, slug, referencedUrls, log)
+		const pruned = await pruneOrphans(
+			store,
+			slug,
+			keptUrls,
+			options.namedElsewhere,
+			log
+		)
 
 		if (pruned > 0) {
 			log(`  · pruned ${pruned} orphaned blob(s)`)

@@ -188,9 +188,8 @@ export function parsePostFiles(files: readonly ImportFile[]): {
 	parsed: ParsedPostFile[]
 	skipped: SkippedFile[]
 } {
-	const parsed: ParsedPostFile[] = []
+	const candidates: ParsedPostFile[] = []
 	const skipped: SkippedFile[] = []
-	const seenSlugs = new Set<string>()
 
 	for (const file of files) {
 		const filenameResult = parseBulkImportFilename(file.filename)
@@ -224,14 +223,6 @@ export function parsePostFiles(files: readonly ImportFile[]): {
 
 		const { slug, written } = resolution
 
-		if (seenSlugs.has(slug)) {
-			skipped.push({
-				filename: file.filename,
-				reason: "Duplicate slug within this batch",
-			})
-			continue
-		}
-
 		if (body.trim() === "") {
 			skipped.push({
 				filename: file.filename,
@@ -240,8 +231,7 @@ export function parsePostFiles(files: readonly ImportFile[]): {
 			continue
 		}
 
-		seenSlugs.add(slug)
-		parsed.push({
+		candidates.push({
 			filename: file.filename,
 			title,
 			slug,
@@ -252,7 +242,45 @@ export function parsePostFiles(files: readonly ImportFile[]): {
 		})
 	}
 
+	const filesBySlug = Map.groupBy(candidates, (file) => file.slug)
+	const parsed: ParsedPostFile[] = []
+
+	for (const file of candidates) {
+		const reason = duplicateSkipReason(file, filesBySlug.get(file.slug) ?? [])
+
+		if (reason == null) {
+			parsed.push(file)
+		} else {
+			skipped.push({ filename: file.filename, reason })
+		}
+	}
+
 	return { parsed, skipped }
+}
+
+/**
+ * Why `file` loses its slug to another of the `sharing` files, or `null` when it
+ * keeps it. The oldest file owns the slug, by the datetime in its name: the
+ * later one is the copy whose `slug:` was left unchanged. Files at the same
+ * datetime (two dates with no time, say) all skip: nothing says which is the
+ * copy, and importing the wrong one with `--overwrite` replaces the other's post.
+ */
+function duplicateSkipReason(
+	file: ParsedPostFile,
+	sharing: readonly ParsedPostFile[]
+): string | null {
+	// `yyyy-MM-dd-HHmm` is fixed-width, so string order is chronological.
+	const rivals = sharing.filter(
+		(other) => other !== file && other.datetime <= file.datetime
+	)
+
+	if (rivals.length === 0) {
+		return null
+	}
+
+	return `Duplicate slug within this batch: "${file.slug}" is also in ${rivals
+		.map((rival) => rival.filename)
+		.join(", ")}`
 }
 
 function describeIssues(error: ZodError): string {

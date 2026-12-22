@@ -1,3 +1,7 @@
+import {
+	getRedirectUrl,
+	unstable_getResponseFromNextConfig,
+} from "next/experimental/testing/server"
 import { describe, expect, it } from "vitest"
 import {
 	LEGACY_REDIRECTS,
@@ -5,11 +9,10 @@ import {
 	SECTION_PATTERN,
 } from "@/lib/routing/legacyRoutes"
 
-// These rules are consumed by Next's routing layer, not by app code, so the
-// matching itself belongs to path-to-regexp and is verified against a running
-// build rather than here. What these tests pin is the rule SET: that no legacy
-// URL shape silently disappears, and that every rule still points at a
-// destination the app actually serves.
+// These rules are consumed by Next's routing layer, not by app code. Most tests
+// here pin the rule SET: that no legacy URL shape silently disappears, and that
+// every rule still points at a destination the app actually serves. The
+// "followed to the end" block runs real URLs through Next's own matcher.
 
 function findRedirect(source: string) {
 	return LEGACY_REDIRECTS.find((rule) => rule.source === source)
@@ -203,6 +206,75 @@ describe("LEGACY_REDIRECTS", () => {
 			expect(rule).toMatchObject({ permanent: true })
 		}
 	})
+})
+
+// #endregion
+
+// #region Followed redirects
+
+/** Enough for any real chain; a loop runs past it. */
+const MAX_HOPS = 5
+
+/**
+ * Follows `path` through the redirects with Next's own matcher, and returns the
+ * path and query it settles on. Throws on a loop.
+ */
+async function followRedirects(path: string): Promise<string> {
+	let url = new URL(path, "https://example.com")
+
+	for (let hop = 0; hop < MAX_HOPS; hop += 1) {
+		const response = await unstable_getResponseFromNextConfig({
+			url: url.toString(),
+			nextConfig: { redirects: () => Promise.resolve(LEGACY_REDIRECTS) },
+		})
+		const location = getRedirectUrl(response)
+
+		if (location === null) {
+			return url.pathname + url.search
+		}
+
+		url = new URL(location)
+	}
+
+	throw new Error(`${path} still redirects after ${MAX_HOPS} hops`)
+}
+
+describe("LEGACY_REDIRECTS — followed to the end", () => {
+	it.each([
+		["/privacy-policy", "/privacy"],
+		["/tech/blog/my-post", "/blog/tech/my-post"],
+		["/life/blog/my-post", "/blog/life/my-post"],
+		["/tech/archive", "/blog/tech/archive"],
+		["/tech/search?q=swift", "/blog/tech/search?q=swift"],
+		["/life", "/blog/life"],
+		["/life/feed", "/api/feed/life"],
+		["/feed", "/api/feed/tech"],
+		["/atom.xml", "/api/feed/tech"],
+		["/blog/tech/p/1", "/blog/tech"],
+		["/api/feed/undefined/blog/tech/my-post", "/blog/tech/my-post"],
+	])("%s ends at %s", async (path, expected) => {
+		expect(await followRedirects(path)).toBe(expected)
+	})
+
+	// `?page=2` can't be followed here: Next's test helper drops what `has`
+	// captures, so `:page` has no value. The capture tests above cover it.
+	it.each([
+		"/blog/tech?page=1",
+		"/blog/tech/p/1?page=1",
+		"/blog/tech?page=0",
+		"/blog/tech?page=02",
+	])("%s settles on page 1 instead of looping", async (path) => {
+		const end = await followRedirects(path)
+
+		expect(end.split("?")[0]).toBe("/blog/tech")
+	})
+
+	it.each(["/blog/bogus?page=2", "/bogus/archive", "/rss-reader", "/my-post"])(
+		"%s isn't redirected",
+		async (path) => {
+			expect(await followRedirects(path)).toBe(path)
+		}
+	)
 })
 
 // #endregion

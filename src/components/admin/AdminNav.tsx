@@ -80,6 +80,15 @@ export default function AdminNav() {
 		const controller = new AbortController()
 		abortRef.current?.abort()
 		abortRef.current = controller
+		let isNavigating = false
+
+		// `refresh()` drops the client's cached admin pages, so Back after a logout
+		// can't show one. Same pair as `LoginForm`.
+		function goToLogin() {
+			isNavigating = true
+			router.push("/admin/login")
+			router.refresh()
+		}
 
 		try {
 			const response = await fetch("/api/auth/logout", {
@@ -91,7 +100,7 @@ export default function AdminNav() {
 				if (response.status === 401) {
 					// Session is already dead on the server — redirect directly
 					// rather than showing a retry message.
-					router.push("/admin/login")
+					goToLogin()
 
 					return
 				}
@@ -108,7 +117,7 @@ export default function AdminNav() {
 				return
 			}
 
-			router.push("/admin/login")
+			goToLogin()
 		} catch (err) {
 			// Swallow user-initiated aborts (unmount mid-request).
 			if (isAbortError(err)) {
@@ -127,8 +136,9 @@ export default function AdminNav() {
 			// Same supersession guard as `LoginForm.handleSubmit` and the inline
 			// admin mutations: only reset `isLoggingOut` if this controller is
 			// still the latest. Without the guard, a stale handler firing after
-			// a newer logout started would re-enable the button mid-flight.
-			if (abortRef.current === controller) {
+			// a newer logout started would re-enable the button mid-flight. A
+			// successful one keeps it disabled until the login page renders.
+			if (!isNavigating && abortRef.current === controller) {
 				setIsLoggingOut(false)
 			}
 		}

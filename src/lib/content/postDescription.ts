@@ -78,10 +78,12 @@ export function descriptionForCreate(
  * Authorship is inferred, not recorded: `wasDerived` re-runs the *current*
  * derivation against the stored row. So a change to `deriveDescription` silently
  * reclassifies rows derived under the old rule as authored, and they stop
- * following body edits. That already happened once — the 2026-09-15 cap fix left
+ * following body edits. That already happened twice. The 2026-09-15 cap fix left
  * descriptions stored at 161 characters by the old hard slice reading as
  * authored, and over the schema's cap, so the edit form rejects them until the
- * field is cleared by hand.
+ * field is cleared by hand. The 2026-12-22 fix for words joined across a hard
+ * break or table cell did the same to the few posts that have one near the top;
+ * clearing the field and saving derives those again too.
  *
  * A stored `descriptionIsAuthored` flag would remove the inference and this
  * whole branch. It's a column, so it waits for a reason bigger than tidiness.

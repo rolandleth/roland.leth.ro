@@ -14,7 +14,6 @@ export type { Theme } from "@/lib/client/theme"
 
 interface ThemeContextValue {
 	theme: Theme
-	isThemeDark: boolean
 	setTheme: (theme: Theme) => void
 }
 
@@ -89,7 +88,7 @@ export default function ThemeProvider({
 	}, [theme])
 
 	return (
-		<ThemeContext.Provider value={{ theme, isThemeDark: isDark, setTheme }}>
+		<ThemeContext.Provider value={{ theme, setTheme }}>
 			{children}
 		</ThemeContext.Provider>
 	)

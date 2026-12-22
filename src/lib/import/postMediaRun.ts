@@ -432,17 +432,17 @@ async function withoutBlobsNamedElsewhere(
 			return true
 		}
 
-		log(`      · kept ${blob.pathname}: another post names it`)
+		log(`      · kept ${blob.pathname}: a post still uses it`)
 
 		return false
 	})
 }
 
 /**
- * Deletes the blobs under a post's `prefix` that its stored `body` no longer
- * names and no other post names (`NamedElsewhere`), or only reports them on a
- * dry run. Returns how many. Only call it for a post whose write succeeded:
- * `listing` says what existed before the run, and `body` what must survive.
+ * Deletes the blobs under a post's `prefix` that none of its `bodies` names and
+ * no other post names (`NamedElsewhere`), or only reports them on a dry run.
+ * Returns how many. Only call it for a post whose write succeeded: `listing`
+ * says what existed before the run, and `bodies` what must survive.
  * Errors propagate raw; the caller decides whether a failed sweep fails the
  * import (it shouldn't: orphans cost storage, not correctness).
  */
@@ -450,15 +450,15 @@ export async function prunePostMedia(options: {
 	store: Pick<BlobStore, "del">
 	listing: readonly ListedBlob[]
 	prefix: string
-	body: string
+	bodies: readonly string[]
 	namedElsewhere: NamedElsewhere
 	isDryRun: boolean
 	log: Logger
 }): Promise<number> {
-	const { store, listing, prefix, body, namedElsewhere, isDryRun, log } =
+	const { store, listing, prefix, bodies, namedElsewhere, isDryRun, log } =
 		options
 	const orphans = await withoutBlobsNamedElsewhere(
-		orphanedPostMedia(listing, prefix, body),
+		orphanedPostMedia(listing, prefix, bodies),
 		namedElsewhere,
 		log
 	)
@@ -479,15 +479,19 @@ export async function prunePostMedia(options: {
  * the blobs it no longer names and no other post names go (`prunePostMedia`),
  * or on a dry run are only reported.
  *
- * Lists the store only when there is a post to sweep. The listing is
- * best-effort: none (no token, `getListing` null) or a failed one skips the
- * sweep with a warning, and a post whose sweep fails warns and the next one
+ * Lists the store only when there is a post to sweep. Without a token
+ * (`getListing` null) there is no sweep and no warning. A failed listing skips
+ * the sweep with a warning, and a post whose sweep fails warns and the next one
  * goes on. The rows are already written, and an orphan costs storage, not
  * correctness.
  *
  * Skipped with a line on a local database, on a dry run too: the cross-post
  * check asks that database, which can't see what production's posts name.
  *
+ * @param replacedBySlug The posts as they were before the run. The media of the
+ *   replaced body stays until the post's next import, since the cached page
+ *   keeps showing that body until it's revalidated, which happens after the
+ *   script ends.
  * @param namedElsewhereFor The cross-post check for one post, leaving that
  *   post out of it (`namedByOtherPosts`).
  * @param isLocalDatabase Whether the rows went to a database on this machine
@@ -496,6 +500,7 @@ export async function prunePostMedia(options: {
 export async function sweepWrittenPostMedia(options: {
 	store: Pick<BlobStore, "del">
 	bodyBySlug: ReadonlyMap<string, string>
+	replacedBySlug: ReadonlyMap<string, { body: string }>
 	getListing: (() => Promise<ListedBlob[]>) | null
 	section: Section
 	namedElsewhereFor: (slug: string) => NamedElsewhere
@@ -530,12 +535,14 @@ export async function sweepWrittenPostMedia(options: {
 	}
 
 	for (const [slug, body] of bodyBySlug) {
+		const replaced = options.replacedBySlug.get(slug)
+
 		try {
 			await prunePostMedia({
 				store,
 				listing,
 				prefix: postMediaPrefixFor(section, slug),
-				body,
+				bodies: replaced == null ? [body] : [body, replaced.body],
 				namedElsewhere: options.namedElsewhereFor(slug),
 				isDryRun,
 				log,

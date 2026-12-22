@@ -5,6 +5,7 @@ import { buildPageMetadata } from "@/lib/content/metadata"
 import { getPostsGroupedByYear } from "@/lib/db/posts"
 import { capitalizeSection, isValidSection, SECTIONS } from "@/lib/db/sections"
 import { formatDate } from "@/lib/utils/format"
+import { postPath } from "@/lib/utils/pagination"
 import type { Metadata } from "next"
 
 // The archive is prerendered, so `getPostsGroupedByYear`'s `datetime <= now`
@@ -75,7 +76,7 @@ export default async function ArchivePage({ params }: Props) {
 								{grouped[year].map((post) => (
 									<li key={post.slug} className="py-3">
 										<Link
-											href={`/blog/${post.section}/${post.slug}`}
+											href={postPath(post)}
 											className="group flex items-baseline justify-between gap-4"
 										>
 											<span className="font-medium transition-colors duration-300 group-hover:text-(--color-accent)">

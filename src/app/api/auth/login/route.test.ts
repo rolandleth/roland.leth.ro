@@ -179,6 +179,25 @@ describe("POST /api/auth/login — credentials", () => {
 		expect(data.ok).toBe(true)
 	})
 
+	it("logs a throw from the check or the session and answers 500 without the reason", async () => {
+		vi.mocked(verifyCredentials).mockRejectedValueOnce(new Error("bad hash"))
+		const checkFailed = await POST(makeRequest(credentials) as never)
+
+		vi.mocked(verifyCredentials).mockResolvedValue(true)
+		vi.mocked(createSession).mockRejectedValueOnce(
+			new Error("SESSION_SECRET is not set")
+		)
+		const sessionFailed = await POST(makeRequest(credentials) as never)
+
+		expect(checkFailed.status).toBe(500)
+		expect(sessionFailed.status).toBe(500)
+		expect(await sessionFailed.json()).toEqual({ error: "Login failed" })
+		expect(vi.mocked(console.error)).toHaveBeenCalledWith(
+			"[api:auth:login] login failed",
+			expect.objectContaining({ message: "SESSION_SECRET is not set" })
+		)
+	})
+
 	it("passes the parsed email and password to verifyCredentials", async () => {
 		vi.mocked(verifyCredentials).mockResolvedValue(true)
 

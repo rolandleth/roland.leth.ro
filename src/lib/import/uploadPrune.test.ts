@@ -8,6 +8,7 @@ import {
 	UPLOAD_GRACE_PERIOD_HOURS,
 	type UploadPrunePlan,
 } from "@/lib/import/uploadPrune"
+import { RESUME_REDIRECT } from "@/lib/routing/resumeRedirect"
 import type { ListedBlob } from "@/lib/import/blobSync"
 
 const NOW = new Date("2026-09-16T12:00:00.000Z")
@@ -63,6 +64,10 @@ describe("isAdminUploadKey", () => {
 
 	it.each([
 		["the project importer's keys", `projects/reckon/${ID_A}.png`],
+		[
+			"the résumé",
+			new URL(RESUME_REDIRECT.destination).pathname.replace(/^\//, ""),
+		],
 		["a file at the root with no UUID", "favicon.png"],
 		["a UUID that isn't at the start", `copy-${ID_A}-cover.png`],
 		["a key nested under the UUID", `${ID_A}-folder/cover.png`],

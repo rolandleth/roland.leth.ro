@@ -103,15 +103,24 @@ export async function PUT(
 		// impossible, so no retry loop.
 		const project = await prisma.$transaction(
 			async (tx) => {
-				if (data.sortOrder != null) {
+				let { sortOrder } = data
+
+				if (sortOrder != null) {
 					const current = await tx.project.findUnique({
 						where: { id },
 						select: { sortOrder: true },
 					})
+					// Past the last position means last. The highest stored value, not
+					// the count: an import can leave gaps, and the count would then move
+					// a project that a save only re-sent in place.
+					const { _max: highest } = await tx.project.aggregate({
+						_max: { sortOrder: true },
+					})
+					sortOrder = Math.min(sortOrder, highest.sortOrder ?? 0)
 
-					if (current != null && current.sortOrder !== data.sortOrder) {
+					if (current != null && current.sortOrder !== sortOrder) {
 						const oldOrder = current.sortOrder
-						const newOrder = data.sortOrder
+						const newOrder = sortOrder
 
 						if (newOrder < oldOrder) {
 							// Moving up: shift the range [new, old) down to make room.
@@ -152,6 +161,7 @@ export async function PUT(
 					where: { id },
 					data: {
 						...data,
+						sortOrder,
 						offers: toJsonColumnUpdate(offers),
 						plans: toJsonColumnUpdate(plans),
 						palette: toJsonColumnUpdate(palette),

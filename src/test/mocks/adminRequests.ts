@@ -37,10 +37,25 @@ export function mockFetchOk(body: unknown = {}) {
  * without one renders an `(HTTP undefined)` no real response can produce.
  */
 export function mockFetchError(status: number, body: unknown = {}) {
-	global.fetch = vi.fn().mockResolvedValue({
+	global.fetch = vi.fn().mockResolvedValue(errorResponse(status, body))
+}
+
+/**
+ * Stubs `fetch` with a request that stays in flight until the returned
+ * function is called, which then answers it with a 500.
+ */
+export function mockFetchPending(): () => void {
+	const { promise, resolve } = Promise.withResolvers<unknown>()
+	global.fetch = vi.fn().mockReturnValue(promise)
+
+	return () => resolve(errorResponse(500, { error: "Save failed" }))
+}
+
+function errorResponse(status: number, body: unknown) {
+	return {
 		ok: false,
 		status,
 		headers: new Headers({ "content-type": "application/json" }),
 		json: () => Promise.resolve(body),
-	})
+	}
 }

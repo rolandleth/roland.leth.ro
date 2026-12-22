@@ -11,6 +11,7 @@ import { prisma } from "@/lib/db/db"
 import { bySection, feedTag } from "@/lib/db/posts"
 import { isValidSection, SECTIONS, type Section } from "@/lib/db/sections"
 import { currentDatetimeString, postDatetimeToISO } from "@/lib/utils/format"
+import { postPath } from "@/lib/utils/pagination"
 
 // Prerender the per-section feeds and serve them from the route cache. The
 // `feed-{section}` tag on the data cache below rides up onto the route-cache
@@ -30,6 +31,10 @@ export const dynamic = "force-static"
 export function generateStaticParams() {
 	return SECTIONS.map((section) => ({ section }))
 }
+
+// The sections are a constant, so any other value is a 404 that needs no
+// function run and stores no entry of its own, as on the blog list.
+export const dynamicParams = false
 
 // The most recent N posts are included in the feed. 20 matches common reader
 // defaults (e.g. Feedbin, NetNewsWire) — large enough for weekly readers to
@@ -69,6 +74,19 @@ function escapeXml(text: string): string {
  */
 function escapeCdata(html: string): string {
 	return html.replace(/\]\]>/g, "]]]]><![CDATA[>")
+}
+
+// Everything XML 1.0 doesn't allow in a document: most control characters, lone
+// surrogates and two noncharacters. Escaping doesn't help; they have to go.
+const INVALID_XML_CHARACTERS =
+	/[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu
+
+/**
+ * Removes the characters XML can't hold. One of them, pasted into one post,
+ * makes the whole feed unreadable to a strict parser.
+ */
+function stripInvalidXml(xml: string): string {
+	return xml.replace(INVALID_XML_CHARACTERS, "")
 }
 
 /**
@@ -178,7 +196,7 @@ export async function GET(
 	// stays pinned to the original `/api/feed/:section` URL — changing it would
 	// orphan every existing subscription. `rel="self"` is the *current* retrieval
 	// location, so it points at the canonical pretty URL that autodiscovery and
-	// the middleware rewrite expose; readers converge onto it over time.
+	// the rewrite in `legacyRoutes.ts` expose; readers converge onto it over time.
 	const feedId = `${SITE_URL}/api/feed/${section}`
 	const feedSelfUrl = `${SITE_URL}${feedPathForSection(section)}`
 	const blogUrl = `${SITE_URL}/blog/${section}`
@@ -187,7 +205,7 @@ export async function GET(
 	// Derive each entry's timestamps once so the entry XML and the feed-level
 	// `<updated>` below draw from the same values.
 	const entries = posts.map((post) => {
-		const postUrl = `${SITE_URL}/blog/${post.section}/${post.slug}`
+		const postUrl = `${SITE_URL}${postPath(post)}`
 		// Fall back to `updatedAt` if the stored `datetime` is malformed; an
 		// Atom `<published>null</published>` would invalidate the whole feed
 		// for strict readers.
@@ -255,7 +273,7 @@ ${entriesXml}
 	// governs freshness. A hand-set header would survive the bust on the CDN copy
 	// and serve a stale feed until it expired — the same fix the post `.md` and
 	// llms.txt routes carry.
-	return new Response(feed, {
+	return new Response(stripInvalidXml(feed), {
 		status: 200,
 		headers: {
 			"Content-Type": "application/atom+xml; charset=utf-8",

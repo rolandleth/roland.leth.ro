@@ -2,6 +2,7 @@ import { prisma } from "@/lib/db/db"
 import {
 	expireGuide,
 	expireGuideTopic,
+	revalidateAllGuides,
 	revalidateGuideTopic,
 } from "@/lib/db/guides"
 
@@ -35,10 +36,25 @@ export async function revalidateTopicsById(
 		return 0
 	}
 
-	const topics = await prisma.guideTopic.findMany({
-		where: { id: { in: ids } },
-		select: { slug: true, published: true },
-	})
+	let topics: { slug: string; published: boolean }[]
+
+	try {
+		topics = await prisma.guideTopic.findMany({
+			where: { id: { in: ids } },
+			select: { slug: true, published: true },
+		})
+	} catch (error) {
+		// The guide is already written: a throw here would answer 500 for a save
+		// that worked. Without the slugs, every guide page is marked stale instead.
+		// eslint-disable-next-line no-console
+		console.error(
+			"[guideRevalidation] hub lookup failed, revalidating every guide page",
+			error
+		)
+		revalidateAllGuides()
+
+		return 0
+	}
 
 	for (const topic of topics) {
 		revalidateGuideTopic(topic)

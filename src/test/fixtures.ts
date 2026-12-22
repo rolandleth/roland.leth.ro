@@ -6,7 +6,7 @@ import {
 	ProjectSectionLayout,
 	ProjectStatus,
 } from "@/generated/prisma/enums"
-import type { ProductPageTextKey } from "@/lib/api/schemas"
+import type { ProductPageTextKey } from "@/lib/api/limits"
 import type { GuideListItem, GuideTopicSummary } from "@/lib/db/guides"
 import type { PostListItem } from "@/lib/db/posts"
 import type {

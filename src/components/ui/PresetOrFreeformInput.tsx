@@ -1,5 +1,7 @@
 "use client"
 
+import { useState } from "react"
+
 export const FREEFORM_VALUE = "__freeform__"
 
 interface Props {
@@ -15,13 +17,16 @@ interface Props {
 }
 
 /**
- * Dual-input control that stays in sync with the `value` prop without any
- * internal mirror state: mode is derived from `value` on every render, so
- * external prop changes (form reset, async prefill) flow through cleanly.
+ * Dual-input control that stays in sync with the `value` prop without mirroring
+ * it: mode is derived from `value` on every render, so external prop changes
+ * (form reset, async prefill) flow through cleanly. The one piece of state is
+ * whether the value was typed: "Lead" on the way to "Lead engineer" matches a
+ * preset, and switching modes there would empty and disable the field mid-word.
  *
  * - `value === ""` → both inputs enabled (user picks a preset or types freely).
- * - `value` matches a preset → dropdown active, text input disabled.
- * - `value` is non-empty & not a preset → text input active, dropdown disabled.
+ * - `value` matches a preset and wasn't typed → dropdown active, text input
+ *   disabled.
+ * - `value` is typed, or non-empty & not a preset → text input active, dropdown disabled.
  *
  * The dropdown always exposes a "Freeform…" option so users in preset mode can
  * explicitly switch back by clearing `value` via `onChange("")`.
@@ -37,10 +42,18 @@ export default function PresetOrFreeformInput({
 	required = false,
 	ariaLabel,
 }: Props) {
-	const isPreset = value !== "" && presets.includes(value)
+	const [isTyping, setIsTyping] = useState(false)
+	const isPreset = value !== "" && presets.includes(value) && !isTyping
 	const isFreeform = value !== "" && !isPreset
 
+	function handleTextChange(next: string) {
+		setIsTyping(next !== "")
+		onChange(next)
+	}
+
 	function handleDropdownChange(next: string) {
+		setIsTyping(false)
+
 		if (next === FREEFORM_VALUE) {
 			onChange("")
 
@@ -82,7 +95,7 @@ export default function PresetOrFreeformInput({
 				type="text"
 				placeholder={placeholder}
 				value={isFreeform ? value : ""}
-				onChange={(e) => onChange(e.target.value)}
+				onChange={(e) => handleTextChange(e.target.value)}
 				disabled={isPreset}
 				required={required && !isPreset}
 				aria-label={ariaLabel ? `${ariaLabel} (custom)` : undefined}

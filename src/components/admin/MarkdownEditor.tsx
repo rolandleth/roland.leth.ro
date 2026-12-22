@@ -147,6 +147,7 @@ export default function MarkdownEditor({
 			<div className="flex gap-1">
 				<button
 					type="button"
+					aria-pressed={!isPreview}
 					onClick={() => setIsPreview(false)}
 					className={`rounded-md px-3 py-1 text-sm transition-colors ${
 						!isPreview
@@ -158,6 +159,7 @@ export default function MarkdownEditor({
 				</button>
 				<button
 					type="button"
+					aria-pressed={isPreview}
 					onClick={() => setIsPreview(true)}
 					className={`rounded-md px-3 py-1 text-sm transition-colors ${
 						isPreview

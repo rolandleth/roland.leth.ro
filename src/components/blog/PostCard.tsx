@@ -5,6 +5,7 @@ import {
 	postDatetimeToISO,
 	calculateReadingTime,
 } from "@/lib/utils/format"
+import { postPath } from "@/lib/utils/pagination"
 import PostMarkdownContent from "./PostMarkdownContent"
 import type { PostListItem } from "@/lib/db/posts"
 
@@ -19,7 +20,7 @@ export default async function PostCard({ post }: Props) {
 	const definitions = isTruncated ? extractDefinitions(post.body) : ""
 	const excerpt = definitions ? `${preview}\n\n${definitions}` : preview
 	const readingTime = post.readingTime ?? calculateReadingTime(post.body)
-	const href = `/blog/${post.section}/${post.slug}`
+	const href = postPath(post)
 
 	return (
 		<article className="py-8">

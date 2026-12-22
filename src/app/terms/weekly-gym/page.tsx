@@ -22,8 +22,9 @@ const sections: LegalSectionEntry[] = [
 		content: (
 			<p>
 				Weekly Gym is an iPhone and iPad app for planning your strength training
-				by the week and logging your sets whenever you do them. By downloading
-				or using Weekly Gym, you agree to these terms.{" "}
+				by the week and logging your sets whenever you do them. Its Apple Watch
+				app shows your week and logs your sets, and needs Weekly Gym on your
+				iPhone. By downloading or using Weekly Gym, you agree to these terms.{" "}
 				<strong>
 					Because Weekly Gym is distributed through the App Store, Apple&apos;s{" "}
 					<a
@@ -75,8 +76,9 @@ const sections: LegalSectionEntry[] = [
 		content: (
 			<p>
 				Weekly Gym stores your data on your device and, when it syncs, in your
-				own iCloud account. It isn&apos;t sent to us; see the{" "}
-				<Link href="/privacy/weekly-gym">privacy policy</Link>. You&apos;re
+				own iCloud account. A set you log on Apple Watch is saved once it
+				reaches Weekly Gym on your iPhone. Your data isn&apos;t sent to us; see
+				the <Link href="/privacy/weekly-gym">privacy policy</Link>. You&apos;re
 				responsible for keeping your own backups: if you lose your device and
 				your data is in neither a backup nor iCloud, we have no copy to restore
 				it from.
@@ -90,9 +92,9 @@ const sections: LegalSectionEntry[] = [
 				<p>
 					Weekly Gym is free to download, and the free app covers the whole
 					week: planning, logging, the week&apos;s progress per exercise and per
-					muscle, the widgets, Siri, the controls, the Action button on iPhone
-					and iCloud sync. The free app has one plan, and in History it shows
-					your most recent weeks with sets logged.
+					muscle, the widgets, Siri, the controls, the Action button on iPhone,
+					the Apple Watch app and iCloud sync. The free app has one plan, and in
+					History it shows your most recent weeks with sets logged.
 				</p>
 				<p>
 					<strong>Weekly Gym Pro</strong> adds every week in History, with each

@@ -30,6 +30,8 @@ interface Props {
 	guides: readonly GuideLinkItem[]
 }
 
+const SECTION_PANEL_ID = "project-section-panel"
+
 export default function ProjectContent({
 	project,
 	renderedDescriptions,
@@ -83,6 +85,7 @@ export default function ProjectContent({
 	const isInitialTabRender = useRef(true)
 
 	const activeSection = sections[activeTab]
+	const hasTabs = sections.length > 1
 	// There's somewhere to navigate whenever the gallery holds more than one
 	// slide, regardless of which section they live in.
 	const canNavigateGallery = galleryCount > 1
@@ -98,10 +101,23 @@ export default function ProjectContent({
 			return
 		}
 
-		tabRefs.current[activeTab]?.scrollIntoView({
-			block: "nearest",
-			inline: "nearest",
-		})
+		const tablist = tablistRef.current
+		const tab = tabRefs.current[activeTab]
+
+		if (tablist == null || tab == null) {
+			return
+		}
+
+		// Moves the tablist only. `scrollIntoView` also scrolls the page when the
+		// tabs are off screen, so a dot tap under a tall screenshot made it jump.
+		const listRect = tablist.getBoundingClientRect()
+		const tabRect = tab.getBoundingClientRect()
+
+		if (tabRect.left < listRect.left) {
+			tablist.scrollLeft -= listRect.left - tabRect.left
+		} else if (tabRect.right > listRect.right) {
+			tablist.scrollLeft += tabRect.right - listRect.right
+		}
 	}, [activeTab])
 
 	// Select a section from the tablist: show its description and, when it holds
@@ -295,7 +311,7 @@ export default function ProjectContent({
 				{/* Section tabs */}
 				{sections.length > 0 && (
 					<motion.div {...fadeUp(0.2)}>
-						{sections.length > 1 && (
+						{hasTabs && (
 							<div className="relative mb-4">
 								{/* Edge fades hint that more tabs sit off-screen; each
 								    appears only while there's hidden content on its side. */}
@@ -324,7 +340,7 @@ export default function ProjectContent({
 											role="tab"
 											id={`tab-${section.id}`}
 											aria-selected={i === activeTab}
-											aria-controls={`panel-${section.id}`}
+											aria-controls={SECTION_PANEL_ID}
 											// Roving tabIndex: only the active tab is in the page's
 											// tab order; arrow keys move focus between the rest.
 											// Without this, Tab cycles through every tab button,
@@ -358,12 +374,14 @@ export default function ProjectContent({
 							// lives inside this panel, and a per-section key would remount it
 							// on every cross-section move — resetting its slide strip to 0 and
 							// springing it across every slide (an accelerated fly-across)
-							// instead of stepping one slide. The panel's id/aria-labelledby
-							// swap as attributes on the same element instead.
+							// instead of stepping one slide. Every tab controls this one
+							// panel, and its label follows the active tab.
 							<div
-								role="tabpanel"
-								id={`panel-${activeSection.id}`}
-								aria-labelledby={`tab-${activeSection.id}`}
+								id={SECTION_PANEL_ID}
+								role={hasTabs ? "tabpanel" : undefined}
+								aria-labelledby={
+									hasTabs ? `tab-${activeSection.id}` : undefined
+								}
 							>
 								{activeSection.images.length > 0 && (
 									<div className="mb-6">
@@ -387,9 +405,17 @@ export default function ProjectContent({
 									</h2>
 								)}
 
-								<div className="prose dark:prose-invert max-w-none">
-									{renderedDescriptions[activeTab]}
-								</div>
+								{/* All of them, so crawlers get the whole page, not only the
+								    first section. */}
+								{sections.map((section, i) => (
+									<div
+										key={section.id}
+										hidden={i !== activeTab}
+										className="prose dark:prose-invert max-w-none"
+									>
+										{renderedDescriptions[i]}
+									</div>
+								))}
 							</div>
 						)}
 

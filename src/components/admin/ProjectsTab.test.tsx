@@ -155,6 +155,15 @@ describe("ProjectsTab — search results", () => {
 		expect(screen.getByText("iOS · High prominence")).toBeInTheDocument()
 		expect(screen.getByText("iOS · Low prominence")).toBeInTheDocument()
 	})
+
+	it("names the project in its Edit link", async () => {
+		await renderTab([project(3, "Reckon")], { query: "rec" })
+
+		expect(screen.getByRole("link", { name: "Edit Reckon" })).toHaveAttribute(
+			"href",
+			"/admin/projects/3/edit"
+		)
+	})
 })
 
 // #endregion

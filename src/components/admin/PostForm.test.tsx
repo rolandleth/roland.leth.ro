@@ -2,7 +2,7 @@ import { render, screen, waitFor } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { DESCRIPTION_MAX_CHARS } from "@/lib/content/descriptionRules"
 import { markdownToHtml } from "@/lib/content/markdown"
-import { expectFailedSave } from "@/test/adminForms"
+import { expectFailedSave, expectLockedWhileSaving } from "@/test/adminForms"
 import {
 	mockFetchError,
 	mockFetchOk,
@@ -193,6 +193,16 @@ describe("PostForm — create mode", () => {
 			push,
 			saveButton: /save post/i,
 		})
+	})
+
+	// The assertions are in `expectLockedWhileSaving`, which the lint rule can't
+	// see into.
+	// eslint-disable-next-line sonarjs/assertions-in-tests
+	it("locks the form while a save runs, and unlocks it when the save fails", async () => {
+		mockRouter()
+		render(<PostForm initialData={initialData} />)
+
+		await expectLockedWhileSaving({ user, saveButton: /save post/i })
 	})
 
 	it("sends a POST request to /api/admin/posts on submit", async () => {

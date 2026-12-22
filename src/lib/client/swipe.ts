@@ -6,6 +6,9 @@ import type { PanInfo } from "framer-motion"
 const SWIPE_DISTANCE_THRESHOLD = 50
 const SWIPE_VELOCITY_THRESHOLD = 400
 
+/** `"cancel"` is a drag flicked back the way it came: stay on this image. */
+export type Swipe = "next" | "prev" | "cancel"
+
 /**
  * Maps a horizontal drag to a page step from its raw offset (px) and velocity
  * (px/s). Direction is inverted from the gesture: dragging left (negative
@@ -20,7 +23,14 @@ const SWIPE_VELOCITY_THRESHOLD = 400
 export function resolveSwipeFromDelta(
 	offsetX: number,
 	velocityX: number
-): "next" | "prev" | null {
+): Swipe | null {
+	const isFlick = Math.abs(velocityX) > SWIPE_VELOCITY_THRESHOLD
+	const isFlickedBack = isFlick && offsetX * velocityX < 0
+
+	if (isFlickedBack) {
+		return "cancel"
+	}
+
 	const movedNext =
 		offsetX < -SWIPE_DISTANCE_THRESHOLD || velocityX < -SWIPE_VELOCITY_THRESHOLD
 	const movedPrev =
@@ -38,6 +48,6 @@ export function resolveSwipeFromDelta(
 }
 
 /** Framer-motion `PanInfo` adapter over {@link resolveSwipeFromDelta}. */
-export function resolveSwipe(info: PanInfo): "next" | "prev" | null {
+export function resolveSwipe(info: PanInfo): Swipe | null {
 	return resolveSwipeFromDelta(info.offset.x, info.velocity.x)
 }

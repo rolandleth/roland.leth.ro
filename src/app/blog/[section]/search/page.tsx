@@ -4,14 +4,20 @@ import SearchForm from "@/components/blog/SearchForm"
 import EmptyState from "@/components/ui/EmptyState"
 import { feedLinkForSection } from "@/lib/content/feed"
 import { buildPageMetadata } from "@/lib/content/metadata"
-import { searchPosts } from "@/lib/db/posts"
+import { SEARCH_RESULT_LIMIT, searchPosts } from "@/lib/db/posts"
 import { capitalizeSection, isValidSection } from "@/lib/db/sections"
 import { formatDate } from "@/lib/utils/format"
+import { postPath } from "@/lib/utils/pagination"
+import {
+	MIN_SEARCH_QUERY_LENGTH,
+	normalizeSearchQuery,
+} from "@/lib/utils/searchQuery"
 import type { Metadata } from "next"
 
 interface Props {
 	params: Promise<{ section: string }>
-	searchParams: Promise<{ q?: string }>
+	/** `q` is an array when the URL repeats it. */
+	searchParams: Promise<{ q?: string | string[] }>
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -23,12 +29,20 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 	const label = capitalizeSection(section)
 
-	return buildPageMetadata({
-		title: `Search ${label}`,
-		description: `Search ${section} posts.`,
-		path: `/blog/${section}/search`,
-		feed: feedLinkForSection(section),
-	})
+	const path = `/blog/${section}/search`
+
+	return {
+		...buildPageMetadata({
+			title: `Search ${label}`,
+			description: `Search ${section} posts.`,
+			path,
+			canonicalPath: path,
+			feed: feedLinkForSection(section),
+		}),
+		// Any `?q=` is a page of its own to a crawler, with nothing on it that
+		// the posts don't have.
+		robots: { index: false },
+	}
 }
 
 export default async function SearchPage({ params, searchParams }: Props) {
@@ -39,11 +53,15 @@ export default async function SearchPage({ params, searchParams }: Props) {
 		notFound()
 	}
 
-	const query = q?.trim() ?? ""
-	const results = query.length > 0 ? await searchPosts(section, query) : []
+	const query = normalizeSearchQuery(q)
+	const isTooShort = query.length > 0 && query.length < MIN_SEARCH_QUERY_LENGTH
+	const results =
+		query.length > 0 && !isTooShort ? await searchPosts(section, query) : null
 
 	return (
 		<div className="mx-auto w-full max-w-3xl px-4 py-12">
+			<h1 className="sr-only">Search {capitalizeSection(section)}</h1>
+
 			<div className="mb-10">
 				<SearchForm
 					section={section}
@@ -52,9 +70,22 @@ export default async function SearchPage({ params, searchParams }: Props) {
 				/>
 			</div>
 
-			{query.length > 0 && (
+			{isTooShort && (
+				<p className="text-secondary">
+					Type at least {MIN_SEARCH_QUERY_LENGTH} characters to search.
+				</p>
+			)}
+
+			{results !== null && (
 				<div className="mt-8">
-					{results.length === 0 ? (
+					{results.hasMore && (
+						<p className="text-secondary mb-4 text-sm">
+							Showing the {SEARCH_RESULT_LIMIT} newest matches. Try a more
+							specific term to see fewer.
+						</p>
+					)}
+
+					{results.posts.length === 0 ? (
 						<EmptyState
 							symbol="?"
 							title="Nothing found"
@@ -64,12 +95,9 @@ export default async function SearchPage({ params, searchParams }: Props) {
 						/>
 					) : (
 						<ul className="divide-border divide-y">
-							{results.map((post) => (
+							{results.posts.map((post) => (
 								<li key={post.slug} className="py-4">
-									<Link
-										href={`/blog/${post.section}/${post.slug}`}
-										className="group block"
-									>
+									<Link href={postPath(post)} className="group block">
 										<h2 className="font-medium text-pretty transition-colors duration-300 group-hover:text-(--color-accent)">
 											{post.title}
 										</h2>

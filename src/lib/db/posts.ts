@@ -4,6 +4,7 @@ import { createBoundedWrapperCache } from "@/lib/db/boundedCache"
 import {
 	detailRevalidationProfile,
 	wrapNullableDetail,
+	type CachedDate,
 } from "@/lib/db/cacheMiss"
 import { prisma } from "@/lib/db/db"
 import { SECTIONS, type Section } from "@/lib/db/sections"
@@ -13,6 +14,10 @@ import {
 	yearFromDatetime,
 } from "@/lib/utils/format"
 import { PAGE_SIZE } from "@/lib/utils/pagination"
+import {
+	MIN_SEARCH_QUERY_LENGTH,
+	normalizeSearchQuery,
+} from "@/lib/utils/searchQuery"
 
 // "Is this post live yet?" is answered in two places in this file, and the split
 // is deliberate but easy to misread. The list and search paths ask Postgres, via
@@ -98,7 +103,7 @@ export interface PostDetail {
 	description: string
 	imageUrl: string | null
 	readingTime: string | null
-	updatedAt: Date
+	updatedAt: CachedDate
 }
 
 /** What llms.txt lists per post: enough to cite it, plus its description. */
@@ -154,14 +159,10 @@ export function feedTag(section: Section): string {
 // crawler walking `/blog/tech/p/999999` would mint a wrapper per probe.
 //
 // The cap bounds THIS map and nothing else. Each distinct page still runs its
-// own `findMany` and mints its own on-disk cache entry (the count is now
-// shared via `getSectionPageCount`, not run per page — see `makeBlogPageCache`),
-// so what limits probe damage is the page bound enforced at the route, not
+// own `findMany` and mints its own on-disk cache entry, so what limits probe damage is the page bound enforced at the route, not
 // this map.
 const blogPageWrappers =
-	createBoundedWrapperCache<
-		() => Promise<{ posts: PostListItem[]; totalPages: number }>
-	>()
+	createBoundedWrapperCache<() => Promise<PostListItem[]>>()
 
 /**
  * Creates a cached fetcher for one page of one section. Each (section, page)
@@ -182,53 +183,21 @@ const blogPageWrappers =
  * scheduled-post count. `publishedWhere` excludes them before `skip` applies,
  * and the page boundaries are then just multiples of `PAGE_SIZE`.
  *
- * `totalPages` comes from `getSectionPageCount` rather than a `count()` here.
- * The two used to run independent counts under the same `blog-{section}` tag —
- * same query, two cache entries that regenerate on their own schedules. A bust
- * doesn't repopulate both atomically, so `Pagination` (fed by this cache) could
- * render an "Older" link to a page `isRealPage` (fed by the count cache) still
- * 404s, because one had regenerated and the other hadn't. Routing both through
- * the same cache entry rules out the two DISAGREEING on any single read —
- * whichever value the count cache currently holds is what both consult.
- *
- * It does not make them agree "by construction" in the stronger sense, and the
- * mechanism is worth naming because it isn't visible from the call: the
- * `getSectionPageCount` call below sits INSIDE this `unstable_cache` callback,
- * so it's one cache entry reading another. The callback only runs on a miss —
- * which means a warm entry here returns a `totalPages` FROZEN at its own last
- * generation, not the value the count entry holds now. `isRealPage` reads the
- * count entry directly and sees the current one. Same tag on both, so a bust
- * eventually converges them; between the bust and this entry's regeneration
- * they can differ.
- *
- * So `posts` (from `findMany`, generated fresh whenever this callback runs) and
- * `totalPages` (a snapshot of a value that has its own regeneration schedule)
- * can momentarily disagree, most plausibly right after an unpublish or delete
- * shrinks the real page count. `BlogPostList`'s `page > 1 && posts.length === 0`
- * check is the backstop for exactly that window — see its docblock.
- *
- * The nesting is deliberate and worth keeping: the alternative is a `count()`
- * here, which is the independent-second-entry bug this replaced. Just don't
- * read "shared cache entry" as "shared at read time".
+ * The page total is not part of this entry: `getPostsBySection` reads it from
+ * `getSectionPageCount`. Never call that from inside this callback. A nested
+ * `unstable_cache` skips its cache read, so the count would run once per page
+ * and freeze here, where it can disagree with the one `isRealPage` sees.
  */
 function makeBlogPageCache(section: Section, page: number) {
 	return unstable_cache(
-		async () => {
-			const where = publishedWhere(section, currentDatetimeString())
-
-			const [posts, totalPages] = await Promise.all([
-				prisma.post.findMany({
-					where,
-					select: postListItemSelect,
-					orderBy: { datetime: "desc" },
-					skip: (page - 1) * PAGE_SIZE,
-					take: PAGE_SIZE,
-				}),
-				getSectionPageCount(section),
-			])
-
-			return { posts, totalPages }
-		},
+		async (): Promise<PostListItem[]> =>
+			prisma.post.findMany({
+				where: publishedWhere(section, currentDatetimeString()),
+				select: postListItemSelect,
+				orderBy: { datetime: "desc" },
+				skip: (page - 1) * PAGE_SIZE,
+				take: PAGE_SIZE,
+			}),
 		[`blog-page-${section}-${page}`, POST_LIST_SHAPE],
 		{ tags: [sectionTag(section)] }
 	)
@@ -239,8 +208,10 @@ function makeBlogPageCache(section: Section, page: number) {
  * a sane `page` (>= 1, integer) — always route through `parsePageParam` at the
  * route boundary. This function does not clamp, to surface misuse early.
  *
- * `totalPages` reflects the live post count as of the last cache generation.
- * A page past the end returns an empty `posts` array rather than throwing.
+ * `totalPages` comes from the section's own count entry, the one `isRealPage`
+ * reads, so a pagination link never points at a page that check refuses. The
+ * rows sit in a separate entry, so right after a delete the two can still
+ * disagree until both regenerate. A page past the end returns an empty `posts` array rather than throwing.
  * `/p/:page` 404s most out-of-range pages upstream via `isRealPage`, before
  * this runs at all; `BlogPostList` (the shared body both list routes render)
  * converts an empty result into a 404 itself as the backstop for the narrower
@@ -255,7 +226,12 @@ export async function getPostsBySection(
 		makeBlogPageCache(section, page)
 	)
 
-	return fetchPage()
+	const [posts, totalPages] = await Promise.all([
+		fetchPage(),
+		getSectionPageCount(section),
+	])
+
+	return { posts, totalPages }
 }
 
 /** How many posts `getRecentPosts` returns, and so how many llms.txt lists. */
@@ -297,10 +273,7 @@ export async function getRecentPosts(section: Section): Promise<RecentPost[]> {
  * `postListItemSelect` — which carries `body` — and discarding the result.
  * `generateStaticParams` paid that per section on every build; the paginated
  * route pays it on every out-of-range probe, which is precisely when the rows
- * are least wanted. `getPostsBySection` itself now reads its `totalPages`
- * through this same function rather than counting again — see the note on
- * `makeBlogPageCache` for why duplicating the count was a correctness bug, not
- * just redundant work.
+ * are least wanted. `getPostsBySection` reads its `totalPages` from here too.
  *
  * Its own cache entry rather than a slice of the page cache: the page caches key
  * on (section, page) and this answer is page-independent, so folding it in would
@@ -517,7 +490,7 @@ export async function getPostBySlug(
 /**
  * Request-scoped dedupe for the admin edit page, where `generateMetadata` and
  * the page body both need the full row (including drafts). Unlike the public
- * `loadPost`, this hits the DB directly without tag-based caching.
+ * loaders, this hits the DB directly without tag-based caching.
  */
 export const loadPostForAdmin = cache(async (id: number) =>
 	prisma.post.findUnique({ where: { id } })
@@ -613,7 +586,7 @@ export async function getAllPublishedPostSlugs() {
 	const slugs = await allPublishedPostSlugsCache()
 	const now = currentDatetimeString()
 
-	return slugs.filter((post) => post.datetime <= now)
+	return slugs.filter((post) => !isFutureDatetime(post.datetime, now))
 }
 
 export interface PostArchiveItem {
@@ -659,7 +632,7 @@ export async function getPostsGroupedByYear(
 	const groups: Record<string, PostArchiveItem[]> = {}
 
 	for (const post of posts) {
-		if (post.datetime > now) {
+		if (isFutureDatetime(post.datetime, now)) {
 			continue
 		}
 
@@ -681,29 +654,31 @@ export interface PostSearchResult {
 	section: Section
 	datetime: string
 	readingTime: string | null
-	body: string
 }
 
-// Below this length, the ILIKE substring scan over `body` is essentially a
-// full-table scan with millions of needless comparisons. Two characters is the
-// shortest term that produces meaningful matches (single letters generate
-// thousands of hits anyway).
-const MIN_SEARCH_TERM_LENGTH = 2
+export interface PostSearchResults {
+	/** The newest matches, at most `SEARCH_RESULT_LIMIT`. */
+	posts: PostSearchResult[]
+	hasMore: boolean
+}
 
-/** Full-text search across title and body for published posts in a section. */
+/** Search is public and uncached, so one request can't ask for every post. */
+export const SEARCH_RESULT_LIMIT = 50
+
+/** Substring search across title and body for published posts in a section. */
 export async function searchPosts(
 	section: Section,
 	query: string
-): Promise<PostSearchResult[]> {
-	const term = query.trim()
+): Promise<PostSearchResults> {
+	const term = normalizeSearchQuery(query)
 
-	if (term.length < MIN_SEARCH_TERM_LENGTH) {
-		return []
+	if (term.length < MIN_SEARCH_QUERY_LENGTH) {
+		return { posts: [], hasMore: false }
 	}
 
 	const now = currentDatetimeString()
 
-	return prisma.post.findMany({
+	const matches = await prisma.post.findMany({
 		where: {
 			AND: [
 				publishedWhere(section, now),
@@ -721,10 +696,16 @@ export async function searchPosts(
 			section: true,
 			datetime: true,
 			readingTime: true,
-			body: true,
 		},
 		orderBy: { datetime: "desc" },
+		// One past the limit tells "exactly the limit" from "more than it".
+		take: SEARCH_RESULT_LIMIT + 1,
 	})
+
+	return {
+		posts: matches.slice(0, SEARCH_RESULT_LIMIT),
+		hasMore: matches.length > SEARCH_RESULT_LIMIT,
+	}
 }
 
 /** Identifies one post for a targeted detail-tag bust. */
@@ -747,7 +728,7 @@ export interface PostRef {
  *
  * The comparison is a lexicographic string compare, which matches chronological
  * order for the fixed-width zero-padded `yyyy-MM-dd-HHmm` format (the invariant
- * `isScheduled` documents). Both bounds come from `currentDatetimeString`, so
+ * `isFutureDatetime` documents). Both bounds come from `currentDatetimeString`, so
  * they share its local-time frame.
  *
  * Callers should pass a window WIDER than the cron interval. Overlap costs one
@@ -839,7 +820,7 @@ export function revalidatePostDetails(posts: PostRef[]): void {
 
 /**
  * Invalidates every post detail page (via the shared `post-pages` tag) plus the
- * section aggregates. `post-pages` rides only on `loadPost`, and only this
+ * section aggregates. `post-pages` rides only on `fetchPostRow`, and only this
  * "revalidate everything" path busts it — the per-edit aggregate refresh does
  * not, so editing one post never regenerates the rest.
  */

@@ -6,7 +6,6 @@
 // name puts `2024-01-05-Title.md` (00:00) after `2024-01-05-0930-Other.md`.
 
 import { parseBulkImportFilename } from "@/lib/api/bulkImportParser"
-import { valueFlagPlaceholder } from "./cliArgs"
 import {
 	type ImportFile,
 	type ParsedPostFile,
@@ -34,7 +33,7 @@ export function resolveLastArg(
 
 	if (!/^\d+$/.test(value)) {
 		return {
-			problem: `"${value}" is not a valid ${LAST_FLAG}. Use ${valueFlagPlaceholder(LAST_FLAG)} with a whole number of 0 or more; 0 imports every file.`,
+			problem: `${LAST_FLAG} takes a whole number, such as ${LAST_FLAG}=20, or ${LAST_FLAG}=0 for every file. It got "${value}".`,
 		}
 	}
 

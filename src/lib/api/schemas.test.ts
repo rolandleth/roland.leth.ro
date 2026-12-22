@@ -98,9 +98,13 @@ describe("postCreateSchema", () => {
 	})
 
 	it.each([
-		// The regex is format-only (`/^\d{4}-\d{2}-\d{2}-\d{4}$/`), not semantic —
-		// out-of-range months or hours are NOT rejected here; the cases below
-		// validate that structural mismatches are caught at write time.
+		// The right shape, but no such day or time.
+		"2025-02-30-0900",
+		"2025-02-29-0900",
+		"2025-13-01-0900",
+		"2025-00-01-0900",
+		"2025-01-01-2400",
+		"2025-01-01-0960",
 		"garbage",
 		"2025-01-01",
 		"2025-01-01-25:00",
@@ -113,6 +117,15 @@ describe("postCreateSchema", () => {
 			false
 		)
 	})
+
+	it.each(["2024-02-29-0000", "2025-12-31-2359", "2025-03-30-0330"])(
+		"accepts the real datetime %s",
+		(datetime) => {
+			expect(postCreateSchema.safeParse({ ...valid, datetime }).success).toBe(
+				true
+			)
+		}
+	)
 
 	it("rejects an empty title", () => {
 		expect(postCreateSchema.safeParse({ ...valid, title: "" }).success).toBe(
@@ -435,6 +448,17 @@ describe("guideTopicCreateSchema", () => {
 			shortDescription: "s".repeat(301),
 		})
 		expect(result.success).toBe(false)
+	})
+
+	it("rejects a hub body or a shortDescription of spaces only", () => {
+		expect(
+			guideTopicCreateSchema.safeParse({ ...valid, description: " \n " }).error
+				?.issues[0].message
+		).toBe("The hub body is empty")
+		expect(
+			guideTopicCreateSchema.safeParse({ ...valid, shortDescription: "  " })
+				.success
+		).toBe(false)
 	})
 
 	it("rejects a non-canonical slug", () => {
@@ -2410,13 +2434,11 @@ describe("loginSchema", () => {
 		expect(result.success).toBe(false)
 	})
 
-	it("lowercases the email in the parsed output", () => {
-		// The transform runs after `.email()` validation and lowercases the value
-		// so a mixed-case typo still matches the configured admin address inside
-		// verifyCredentials. (Leading/trailing spaces are rejected by `.email()`
-		// before the transform runs — strip them client-side before submitting.)
+	it("trims and lowercases the email in the parsed output", () => {
+		// So a mixed-case typo or an autofilled space still matches the configured
+		// admin address inside `verifyCredentials`.
 		const result = loginSchema.safeParse({
-			email: "ADMIN@Example.COM",
+			email: " ADMIN@Example.COM ",
 			password: "secret-123",
 		})
 		expect(result.success).toBe(true)

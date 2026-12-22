@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest"
 import {
+	changedGuidePages,
 	type ExistingGuide,
+	type ExistingGuideContent,
 	type ExistingTopic,
 	type GuideSourceFile,
 	parseGuideFiles,
@@ -615,24 +617,29 @@ Body.
 
 // #region planGuideImport
 
+/** A database that knows both projects the fixtures name and holds nothing else. */
+function storedContent(
+	overrides: Partial<ExistingGuideContent> = {}
+): ExistingGuideContent {
+	return {
+		topicsBySlug: new Map(),
+		guidesBySlug: new Map(),
+		slugsOwnedByTopics: new Set(),
+		slugsOwnedByGuides: new Set(),
+		guideSlugsByTopic: new Map(),
+		projectSlugs: new Set(["reckon", "continuum"]),
+		...overrides,
+	}
+}
+
 describe("planGuideImport", () => {
 	const parsed = parseGuideFiles([topicFile(), guideFile()])
 
 	function plan(
-		existing: {
-			topicsBySlug?: Map<string, ExistingTopic>
-			guidesBySlug?: Map<string, ExistingGuide>
-		} = {},
+		existing: Partial<ExistingGuideContent> = {},
 		overwrite = false
 	) {
-		return planGuideImport(
-			parsed,
-			{
-				topicsBySlug: existing.topicsBySlug ?? new Map(),
-				guidesBySlug: existing.guidesBySlug ?? new Map(),
-			},
-			{ overwrite }
-		)
+		return planGuideImport(parsed, storedContent(existing), { overwrite })
 	}
 
 	const existingTopic: ExistingTopic = {
@@ -717,12 +724,12 @@ Guide body.
 
 		const result = planGuideImport(
 			spaced,
-			{
+			storedContent({
 				topicsBySlug: new Map([["making-better-decisions", existingTopic]]),
 				guidesBySlug: new Map([
 					["how-to-keep-a-decision-journal", existingGuide],
 				]),
-			},
+			}),
 			{ overwrite: true }
 		)
 
@@ -897,6 +904,278 @@ Guide body.
 		)
 
 		expect(result.topicUpdates[0].data).toEqual({ description: "Hub body.\n" })
+	})
+
+	it("gives a new guide its stored topic's project without --overwrite", () => {
+		// The topic file says `reckon`, but the run leaves the stored topic alone,
+		// and the admin refuses a guide whose project isn't its topic's.
+		const result = plan({
+			topicsBySlug: new Map([
+				[
+					"making-better-decisions",
+					{ ...existingTopic, projectSlug: "continuum" },
+				],
+			]),
+		})
+
+		expect(result.guideCreates[0].projectSlug).toBe("continuum")
+	})
+
+	it("gives a new guide the file's project when --overwrite moves the topic to it", () => {
+		const result = plan(
+			{
+				topicsBySlug: new Map([
+					[
+						"making-better-decisions",
+						{ ...existingTopic, projectSlug: "continuum" },
+					],
+				]),
+			},
+			true
+		)
+
+		expect(result.topicUpdates[0].data.projectSlug).toBe("reckon")
+		expect(result.guideCreates[0].projectSlug).toBe("reckon")
+	})
+
+	it("carries a topic's project change to its guides missing from the folder", () => {
+		const result = plan(
+			{
+				topicsBySlug: new Map([
+					[
+						"making-better-decisions",
+						{ ...existingTopic, projectSlug: "continuum" },
+					],
+				]),
+				guidesBySlug: new Map([
+					[
+						"how-to-keep-a-decision-journal",
+						{ ...existingGuide, projectSlug: "continuum" },
+					],
+				]),
+				guideSlugsByTopic: new Map([
+					[
+						"making-better-decisions",
+						["how-to-keep-a-decision-journal", "written-in-the-admin"],
+					],
+				]),
+			},
+			true
+		)
+
+		expect(result.topicUpdates[0].projectCascade).toEqual([
+			"written-in-the-admin",
+		])
+		expect(result.guideUpdates[0].data.projectSlug).toBe("reckon")
+	})
+
+	it("leaves a guide the run moves elsewhere out of its old topic's cascade", () => {
+		// The file moved to the root and keeps `continuum`, its stored project, so
+		// its own update doesn't carry one. A cascade would set the wrong one.
+		const moved = parseGuideFiles([
+			topicFile(),
+			rootGuideFile({
+				content: `---
+slug: how-to-keep-a-decision-journal
+title: How to keep a decision journal
+description: What to write down before an outcome exists, and why.
+project: continuum
+---
+
+Guide body.
+`,
+			}),
+		])
+
+		const result = planGuideImport(
+			moved,
+			storedContent({
+				topicsBySlug: new Map([
+					[
+						"making-better-decisions",
+						{ ...existingTopic, projectSlug: "continuum" },
+					],
+				]),
+				guidesBySlug: new Map([
+					[
+						"how-to-keep-a-decision-journal",
+						{ ...existingGuide, projectSlug: "continuum" },
+					],
+				]),
+				guideSlugsByTopic: new Map([
+					["making-better-decisions", ["how-to-keep-a-decision-journal"]],
+				]),
+			}),
+			{ overwrite: true }
+		)
+
+		expect(result.topicUpdates[0].projectCascade).toEqual([])
+		expect(result.guideUpdates[0].data).not.toHaveProperty("projectSlug")
+	})
+
+	it("cascades nothing when the topic's project stays the same", () => {
+		const result = plan(
+			{
+				topicsBySlug: new Map([
+					["making-better-decisions", { ...existingTopic, title: "Old" }],
+				]),
+				guideSlugsByTopic: new Map([
+					["making-better-decisions", ["written-in-the-admin"]],
+				]),
+			},
+			true
+		)
+
+		expect(result.topicUpdates[0].projectCascade).toEqual([])
+	})
+})
+
+describe("planGuideImport — slugs the other table owns", () => {
+	const parsed = parseGuideFiles([topicFile(), guideFile(), rootGuideFile()])
+
+	it("skips a guide whose slug is a stored topic's", () => {
+		const result = planGuideImport(
+			parsed,
+			storedContent({
+				slugsOwnedByTopics: new Set(["how-calibrated-are-you"]),
+			}),
+			{ overwrite: false }
+		)
+
+		expect(result.guideCreates.map((create) => create.slug)).toEqual([
+			"how-to-keep-a-decision-journal",
+		])
+		expect(result.skipped).toEqual([
+			{
+				relativePath: "2026-07-17-How calibrated are you.md",
+				reason: 'Slug "how-calibrated-are-you" already belongs to a topic',
+			},
+		])
+	})
+
+	it.each([false, true])(
+		"skips a topic whose slug is a stored guide's, and its guides with it (overwrite: %s)",
+		(overwrite) => {
+			// Written without the topic, a new guide would land ungrouped, and an
+			// overwritten one would lose the topic it has.
+			const result = planGuideImport(
+				parsed,
+				storedContent({
+					slugsOwnedByGuides: new Set(["making-better-decisions"]),
+				}),
+				{ overwrite }
+			)
+
+			expect(result.topicCreates).toEqual([])
+			expect(result.guideCreates.map((create) => create.slug)).toEqual([
+				"how-calibrated-are-you",
+			])
+			expect(result.skipped.map((skip) => skip.relativePath)).toEqual([
+				"making-better-decisions/index.md",
+				"making-better-decisions/2026-07-17-How to keep one.md",
+			])
+			expect(result.skipped[1].reason).toContain("topic was skipped")
+		}
+	)
+})
+
+describe("planGuideImport — unknown projects", () => {
+	const parsed = parseGuideFiles([topicFile(), guideFile(), rootGuideFile()])
+
+	it("skips a topic, its guides and an ungrouped guide that name no stored project", () => {
+		const result = planGuideImport(
+			parsed,
+			storedContent({ projectSlugs: new Set() }),
+			{ overwrite: false }
+		)
+
+		expect(result.topicCreates).toEqual([])
+		expect(result.guideCreates).toEqual([])
+		expect(result.skipped.map((skip) => skip.reason)).toEqual([
+			"Unknown project: reckon",
+			expect.stringContaining("topic was skipped"),
+			"Unknown project: reckon",
+		])
+	})
+})
+
+// #endregion
+
+// #region changedGuidePages
+
+describe("changedGuidePages", () => {
+	const existingTopic: ExistingTopic = {
+		id: 1,
+		title: "Old title",
+		shortDescription: "A method for judging your own calls honestly.",
+		description: "Hub body.\n",
+		projectSlug: "reckon",
+	}
+
+	it("names the created topic and guides", () => {
+		const plan = planGuideImport(
+			parseGuideFiles([topicFile(), guideFile()]),
+			storedContent(),
+			{ overwrite: false }
+		)
+
+		expect(changedGuidePages(plan)).toEqual([
+			"making-better-decisions",
+			"how-to-keep-a-decision-journal",
+		])
+	})
+
+	it("names the guides of an updated topic, whose pages show its title", () => {
+		const plan = planGuideImport(
+			parseGuideFiles([topicFile()]),
+			storedContent({
+				topicsBySlug: new Map([["making-better-decisions", existingTopic]]),
+				guideSlugsByTopic: new Map([
+					["making-better-decisions", ["written-in-the-admin"]],
+				]),
+			}),
+			{ overwrite: true }
+		)
+
+		expect(changedGuidePages(plan)).toEqual([
+			"making-better-decisions",
+			"written-in-the-admin",
+		])
+	})
+
+	it("names the hub a moved guide left, once", () => {
+		const existingGuide: ExistingGuide = {
+			id: 2,
+			title: "How to keep a decision journal",
+			description: "What to write down before an outcome exists, and why.",
+			body: "Guide body.\n",
+			projectSlug: "reckon",
+			topicId: 9,
+			topicSlug: "old-hub",
+			sortOrder: 1,
+			readingTime: "1 min read",
+			publishedAt: new Date("2026-07-17T00:00:00.000Z"),
+		}
+		const plan = planGuideImport(
+			parseGuideFiles([topicFile(), guideFile()]),
+			storedContent({
+				topicsBySlug: new Map([
+					[
+						"making-better-decisions",
+						{ ...existingTopic, title: "Making better decisions" },
+					],
+				]),
+				guidesBySlug: new Map([
+					["how-to-keep-a-decision-journal", existingGuide],
+				]),
+			}),
+			{ overwrite: true }
+		)
+
+		expect(changedGuidePages(plan)).toEqual([
+			"how-to-keep-a-decision-journal",
+			"old-hub",
+		])
 	})
 })
 

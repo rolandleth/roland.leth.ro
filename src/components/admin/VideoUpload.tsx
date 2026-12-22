@@ -1,7 +1,8 @@
 "use client"
 
 import { put } from "@vercel/blob/client"
-import { useState } from "react"
+import { useRef, useState } from "react"
+import { flushSync } from "react-dom"
 import ErrorMessage from "@/components/admin/ErrorMessage"
 import { useFileUpload } from "@/components/admin/useFileUpload"
 import { readErrorMessage } from "@/lib/client/readErrorMessage"
@@ -30,23 +31,47 @@ interface Props {
  */
 export default function VideoUpload({ onUploaded, onUploadingChange }: Props) {
 	const [percentage, setPercentage] = useState(0)
-	const { inputRef, isUploading, error, handleFileChange } = useFileUpload({
-		uploadFile: (file, signal) => uploadVideo(file, signal, setPercentage),
-		onUploaded,
-		onUploadingChange,
-		logTag: "[admin:VideoUpload]",
-	})
+	const uploadButtonRef = useRef<HTMLButtonElement>(null)
+	const { inputRef, isUploading, error, handleFileChange, cancel } =
+		useFileUpload({
+			uploadFile: (file, signal) => uploadVideo(file, signal, setPercentage),
+			onUploaded,
+			onUploadingChange,
+			logTag: "[admin:VideoUpload]",
+		})
+
+	// The Cancel button goes away with the upload, so focus moves to the upload
+	// button. `flushSync` because that one is disabled until the state renders.
+	function handleCancel() {
+		flushSync(cancel)
+		uploadButtonRef.current?.focus()
+	}
 
 	return (
 		<div className="flex flex-col items-end gap-1.5">
-			<button
-				type="button"
-				onClick={() => inputRef.current?.click()}
-				disabled={isUploading}
-				className="border-border text-secondary hover:text-primary shrink-0 rounded-md border px-3 py-1 text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-50"
-			>
-				{isUploading ? `Uploading… ${percentage}%` : "Upload video"}
-			</button>
+			<div className="flex items-center gap-2">
+				{/* The way out of a dropped connection: the Blob SDK retries up to 10
+				    times, and the form's Save waits for it. */}
+				{isUploading && (
+					<button
+						type="button"
+						onClick={handleCancel}
+						className="text-secondary hover:text-primary shrink-0 px-1 py-1 text-sm transition-colors"
+					>
+						Cancel upload
+					</button>
+				)}
+
+				<button
+					ref={uploadButtonRef}
+					type="button"
+					onClick={() => inputRef.current?.click()}
+					disabled={isUploading}
+					className="border-border text-secondary hover:text-primary shrink-0 rounded-md border px-3 py-1 text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+				>
+					{isUploading ? `Uploading… ${percentage}%` : "Upload video"}
+				</button>
+			</div>
 
 			<input
 				ref={inputRef}

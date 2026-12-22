@@ -514,36 +514,49 @@ describe("orphanedPostMedia", () => {
 	it("returns the blobs under the prefix the body no longer names", () => {
 		const body = `![Shot](${kept.url})`
 
-		expect(orphanedPostMedia([kept, dropped], PREFIX, body)).toEqual([dropped])
+		expect(orphanedPostMedia([kept, dropped], PREFIX, [body])).toEqual([
+			dropped,
+		])
+	})
+
+	it("keeps a blob that any of the bodies names", () => {
+		const older = blob(`${PREFIX}eeee-older.png`)
+
+		expect(
+			orphanedPostMedia([kept, dropped, older], PREFIX, [
+				`![Shot](${kept.url})`,
+				`![Shot](${dropped.url})`,
+			])
+		).toEqual([older])
 	})
 
 	it("keeps a blob named with a fragment or a query after it", () => {
 		const body = `![Demo](${kept.url}#t=5)`
 
-		expect(orphanedPostMedia([kept], PREFIX, body)).toEqual([])
+		expect(orphanedPostMedia([kept], PREFIX, [body])).toEqual([])
 	})
 
 	it("never returns a blob of another post", () => {
 		const other = blob("posts/tech/other-post/cccc-shot.png")
 
-		expect(orphanedPostMedia([other], PREFIX, "No media.")).toEqual([])
+		expect(orphanedPostMedia([other], PREFIX, ["No media."])).toEqual([])
 	})
 
 	it("never returns a blob of a post whose slug only starts the same", () => {
 		const longer = blob("posts/tech/my-post-two/dddd-shot.png")
 
-		expect(orphanedPostMedia([longer], PREFIX, "No media.")).toEqual([])
+		expect(orphanedPostMedia([longer], PREFIX, ["No media."])).toEqual([])
 	})
 
 	it("returns every blob of a post whose body dropped all media", () => {
-		expect(orphanedPostMedia([kept, dropped], PREFIX, "Text only.")).toEqual([
+		expect(orphanedPostMedia([kept, dropped], PREFIX, ["Text only."])).toEqual([
 			kept,
 			dropped,
 		])
 	})
 
 	it("returns nothing for an empty listing", () => {
-		expect(orphanedPostMedia([], PREFIX, "Text only.")).toEqual([])
+		expect(orphanedPostMedia([], PREFIX, ["Text only."])).toEqual([])
 	})
 })
 

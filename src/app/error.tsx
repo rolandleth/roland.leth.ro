@@ -5,10 +5,11 @@ import { useEffect } from "react"
 
 interface Props {
 	error: Error
-	reset: () => void
+	/** Fetches the page again; `reset` would only render the same error. */
+	retry: () => void
 }
 
-export default function InlineError({ error, reset }: Props) {
+export default function InlineError({ error, retry }: Props) {
 	useEffect(() => {
 		// eslint-disable-next-line no-console
 		console.error("[app:error]", error)
@@ -32,7 +33,7 @@ export default function InlineError({ error, reset }: Props) {
 			<div className="mt-10 flex items-center gap-6 text-sm">
 				<button
 					type="button"
-					onClick={reset}
+					onClick={retry}
 					className="cursor-pointer text-(--color-accent) transition-opacity hover:opacity-75"
 				>
 					Try again

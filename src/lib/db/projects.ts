@@ -23,6 +23,7 @@ import { createBoundedWrapperCache } from "@/lib/db/boundedCache"
 import {
 	detailRevalidationProfile,
 	wrapNullableDetail,
+	type CachedDate,
 } from "@/lib/db/cacheMiss"
 import { prisma } from "@/lib/db/db"
 import { blankToNull } from "@/lib/utils/format"
@@ -122,8 +123,8 @@ export interface ProjectDetail {
 	palette: ProjectPalette | null
 	date: string | null
 	sortOrder: number
-	createdAt: Date
-	updatedAt: Date
+	createdAt: CachedDate
+	updatedAt: CachedDate
 	sections: {
 		id: number
 		projectId: number
@@ -463,29 +464,6 @@ export const getAllProjectSlugs = unstable_cache(
 	{ tags: [PROJECTS_TAG] }
 )
 
-/**
- * Returns all projects ordered by sortOrder ascending then name, discontinued
- * ones last (`discontinuedLast`, as in the gallery).
- */
-export async function getAllProjects(): Promise<ProjectListItem[]> {
-	return discontinuedLast(
-		await prisma.project.findMany({
-			select: {
-				id: true,
-				name: true,
-				slug: true,
-				bucket: true,
-				platformTags: true,
-				prominence: true,
-				status: true,
-				sortOrder: true,
-				icon: true,
-			},
-			orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-		})
-	)
-}
-
 // `toSectionCreate` / `toLinkCreate` live in the Next-free `projectMappers`
 // module so the import script can reuse them; re-exported here to keep the
 // established `@/lib/db/projects` import surface stable for existing callers.
@@ -685,13 +663,19 @@ export type AdminProjectDetail = NonNullable<
 /**
  * Normalizes a DB project row into the shape `ProjectForm` expects.
  * Specifically, image captions are nullable in the DB but the form treats
- * them as plain strings, so null is coerced to "".
+ * them as plain strings, so null is coerced to "". A text section stored before
+ * layouts existed gets the stacked one, which is how the page renders it: the
+ * update schema refuses a text section with none.
  */
 export function toProjectFormInitialData(project: AdminProjectDetail) {
 	return {
 		...project,
 		sections: project.sections.map((section) => ({
 			...section,
+			layout:
+				section.kind === ProjectSectionKind.text
+					? (section.layout ?? ProjectSectionLayout.stacked)
+					: section.layout,
 			images: section.images.map((image) => ({
 				...image,
 				caption: image.caption ?? "",

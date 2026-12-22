@@ -150,6 +150,15 @@ describe("ProjectImageLightbox", () => {
 		expect(onPrev).toHaveBeenCalledTimes(2)
 	})
 
+	it("announces the image it's on", () => {
+		renderLightbox({ index: 1 })
+
+		expect(screen.getByText("Image 2 of 3: Second slide")).toHaveAttribute(
+			"aria-live",
+			"polite"
+		)
+	})
+
 	it("hides navigation when the gallery has nowhere to go", () => {
 		// A single-image section with no other image-bearing sections — the parent
 		// reports `canNavigate: false`, so the lightbox is a pure zoom view.

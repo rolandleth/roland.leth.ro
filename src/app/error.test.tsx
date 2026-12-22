@@ -11,7 +11,7 @@ beforeEach(() => {
 
 describe("InlineError", () => {
 	it("renders the title and the back-home link", () => {
-		render(<InlineError error={new Error("boom")} reset={vi.fn()} />)
+		render(<InlineError error={new Error("boom")} retry={vi.fn()} />)
 
 		expect(
 			screen.getByRole("heading", { name: /something went wrong/i })
@@ -22,18 +22,19 @@ describe("InlineError", () => {
 		)
 	})
 
-	it("invokes reset when the user clicks Try again", async () => {
-		const reset = vi.fn()
-		render(<InlineError error={new Error("boom")} reset={reset} />)
+	it("fetches the page again when the user clicks Try again", async () => {
+		// `retry`, not `reset`: `reset` renders the same failed result again.
+		const retry = vi.fn()
+		render(<InlineError error={new Error("boom")} retry={retry} />)
 
 		await user.click(screen.getByRole("button", { name: /try again/i }))
 
-		expect(reset).toHaveBeenCalledTimes(1)
+		expect(retry).toHaveBeenCalledTimes(1)
 	})
 
 	it("logs the error to the console for debugging", () => {
 		const error = new Error("boom")
-		render(<InlineError error={error} reset={vi.fn()} />)
+		render(<InlineError error={error} retry={vi.fn()} />)
 
 		expect(console.error).toHaveBeenCalledWith("[app:error]", error)
 	})
@@ -44,7 +45,7 @@ describe("InlineError", () => {
 		const error = Object.assign(new Error("boom"), {
 			digest: "abc123def456abcdef0123456789",
 		})
-		const { container } = render(<InlineError error={error} reset={vi.fn()} />)
+		const { container } = render(<InlineError error={error} retry={vi.fn()} />)
 
 		expect(container.textContent).not.toContain(error.digest)
 		expect(container.textContent).not.toMatch(/[a-f0-9]{8,}/)

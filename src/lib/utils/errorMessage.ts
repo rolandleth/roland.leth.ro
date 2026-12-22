@@ -68,12 +68,20 @@ function isJsonSerializable(value: unknown): boolean {
  * rather than spreading it into the payload, so the error fields stay visually
  * grouped and distinct from the rest of the log line.
  */
-export function errorDetails(
-	error: unknown
-): { message: string; name?: string; stack?: string } & Record<
-	string,
-	unknown
-> {
+export function errorDetails(error: unknown): ErrorDetails {
+	return errorDetailsAtDepth(error, 0)
+}
+
+type ErrorDetails = {
+	message: string
+	name?: string
+	stack?: string
+} & Record<string, unknown>
+
+/** How many causes deep `errorDetails` goes. Also what stops a cause cycle. */
+const MAX_CAUSE_DEPTH = 3
+
+function errorDetailsAtDepth(error: unknown, depth: number): ErrorDetails {
 	if (!(error instanceof Error)) {
 		return { message: errorMessage(error) }
 	}
@@ -86,10 +94,18 @@ export function errorDetails(
 		}
 	}
 
-	return {
+	const details: ErrorDetails = {
 		...extras,
 		name: error.name,
 		message: error.message,
 		stack: error.stack,
 	}
+
+	// `cause` is non-enumerable, like `message`, and often has the real reason:
+	// a failed `fetch` says only "fetch failed" and keeps "ECONNREFUSED" there.
+	if (error.cause != null && depth < MAX_CAUSE_DEPTH) {
+		details.cause = errorDetailsAtDepth(error.cause, depth + 1)
+	}
+
+	return details
 }

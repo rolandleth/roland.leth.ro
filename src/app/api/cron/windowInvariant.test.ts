@@ -3,16 +3,13 @@ import { join } from "node:path"
 import { describe, expect, it } from "vitest"
 
 /**
- * The one relation the scheduled-content design rests on, and the one nothing
- * checked: `WINDOW_HOURS` in the cron route must stay above the widest gap two
- * consecutive runs can produce.
+ * The one relation the scheduled-content design rests on: `WINDOW_HOURS` in the
+ * cron route must stay above the widest gap two consecutive runs can produce.
  *
- * It lived as prose in two files. A schedule edit (`0 0 * * *` → `0 1 * * *`)
- * landed during the review that flagged this with nothing to check the relation
- * — harmless, because both are daily, but it demonstrates the path is
- * unguarded. Set the schedule to every 30 minutes and the window becomes
- * over-generous; set it to every two hours and scheduled posts start falling
- * out of every window and stranding.
+ * The schedule and the window live in different files, so an edit to one can
+ * break the relation without touching the other. Run the schedule more often and
+ * the window is only wider than it needs to be. Run it every two hours and one
+ * missed run is enough for a post to fall between two windows and stay hidden.
  *
  * Both values are read from their real sources — `vercel.json` parsed, and the
  * constant scraped from the route — rather than restated here, so this fails on

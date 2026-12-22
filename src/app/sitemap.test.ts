@@ -204,12 +204,25 @@ describe("sitemap — static routes", () => {
 		expect(route?.changeFrequency).toBe("weekly")
 	})
 
-	it("returns 19 static routes when there are no posts, projects, or guides", async () => {
+	it("lists the static routes and nothing else when there is no content", async () => {
 		const result = await sitemap()
-		// home + about + projects + tools/loan-calculator + 10 legal pages
-		// + 2 section indexes + 2 archives + guides index
-		expect(Object.keys(LEGAL_PAGE_LAST_UPDATED)).toHaveLength(10)
-		expect(result).toHaveLength(19)
+
+		expect(result.map((route) => route.url).sort()).toEqual(
+			[
+				"/",
+				"/about",
+				"/projects",
+				"/tools/loan-calculator",
+				"/guides",
+				"/blog/tech",
+				"/blog/life",
+				"/blog/tech/archive",
+				"/blog/life/archive",
+				...Object.keys(LEGAL_PAGE_LAST_UPDATED),
+			]
+				.map((path) => `${BASE}${path}`)
+				.sort()
+		)
 	})
 
 	it("marks home/about/projects/blog-index/archive routes as 'weekly'", async () => {

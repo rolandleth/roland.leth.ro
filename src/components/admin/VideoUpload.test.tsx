@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react"
+import { act, render, screen, waitFor } from "@testing-library/react"
 import { put } from "@vercel/blob/client"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { MAX_VIDEO_UPLOAD_BYTES, MAX_VIDEO_UPLOAD_MIB } from "@/lib/utils/video"
@@ -469,6 +469,113 @@ describe("VideoUpload failures", () => {
 				cause
 			)
 		)
+	})
+})
+
+// #endregion
+
+// #region Cancel
+
+describe("VideoUpload cancel", () => {
+	const cancelButton = () =>
+		screen.getByRole("button", { name: "Cancel upload" })
+
+	it("offers Cancel only while an upload is in flight", async () => {
+		mockTokenRoute()
+		const pending = mockPendingPuts()
+
+		render(<VideoUpload onUploaded={vi.fn()} />)
+		expect(
+			screen.queryByRole("button", { name: "Cancel upload" })
+		).not.toBeInTheDocument()
+
+		await user.upload(fileInput(), mp4File())
+		await waitFor(() => expect(pending).toHaveLength(1))
+		expect(cancelButton()).toBeEnabled()
+
+		pending[0].resolve()
+
+		await waitFor(() =>
+			expect(
+				screen.queryByRole("button", { name: "Cancel upload" })
+			).not.toBeInTheDocument()
+		)
+	})
+
+	it("aborts the upload and unlocks at once, without waiting for the SDK", async () => {
+		// On a dropped connection the SDK keeps retrying, so the promise can stay
+		// pending long after the abort. Nothing settles it here.
+		mockTokenRoute()
+		const pending = mockPendingPuts()
+		const onUploadingChange = vi.fn()
+
+		render(
+			<VideoUpload onUploaded={vi.fn()} onUploadingChange={onUploadingChange} />
+		)
+		await user.upload(fileInput(), mp4File())
+		await waitFor(() => expect(pending).toHaveLength(1))
+
+		await user.click(cancelButton())
+
+		expect(pending[0].options.abortSignal?.aborted).toBe(true)
+		expect(onUploadingChange).toHaveBeenLastCalledWith(false)
+		expect(screen.getByRole("button", { name: "Upload video" })).toBeEnabled()
+	})
+
+	it("moves focus to the upload button, since Cancel goes away", async () => {
+		mockTokenRoute()
+		const pending = mockPendingPuts()
+
+		render(<VideoUpload onUploaded={vi.fn()} />)
+		await user.upload(fileInput(), mp4File())
+		await waitFor(() => expect(pending).toHaveLength(1))
+
+		await user.click(cancelButton())
+
+		expect(screen.getByRole("button", { name: "Upload video" })).toHaveFocus()
+	})
+
+	it.each([
+		["lands", (put: PendingPut) => put.resolve()],
+		[
+			"fails",
+			(put: PendingPut) =>
+				put.reject(new Error("Vercel Blob: The request was aborted.")),
+		],
+	])("drops a cancelled upload that still %s", async (_label, settle) => {
+		mockTokenRoute()
+		const pending = mockPendingPuts()
+		const onUploaded = vi.fn()
+
+		render(<VideoUpload onUploaded={onUploaded} />)
+		await user.upload(fileInput(), mp4File())
+		await waitFor(() => expect(pending).toHaveLength(1))
+		await user.click(cancelButton())
+
+		await act(async () => settle(pending[0]))
+
+		expect(onUploaded).not.toHaveBeenCalled()
+		expect(screen.queryByText(/aborted/)).not.toBeInTheDocument()
+	})
+
+	it("takes the same file again after a cancel, and keeps that upload in flight when the first one settles", async () => {
+		mockTokenRoute()
+		const pending = mockPendingPuts()
+
+		render(<VideoUpload onUploaded={vi.fn()} />)
+		await user.upload(fileInput(), mp4File())
+		await waitFor(() => expect(pending).toHaveLength(1))
+		await user.click(cancelButton())
+
+		// A file input that kept its value fires no change event for the same file.
+		expect(fileInput().value).toBe("")
+
+		await user.upload(fileInput(), mp4File())
+		await waitFor(() => expect(pending).toHaveLength(2))
+		await act(async () => pending[0].reject(new Error("aborted")))
+
+		expect(cancelButton()).toBeEnabled()
+		expect(pending[1].options.abortSignal?.aborted).toBe(false)
 	})
 })
 

@@ -3,7 +3,11 @@
 import { motion } from "framer-motion"
 import Image from "next/image"
 import { useState } from "react"
-import { galleryImageAlt, type GalleryImage } from "@/lib/client/gallery"
+import {
+	enlargeButtonId,
+	galleryImageAlt,
+	type GalleryImage,
+} from "@/lib/client/gallery"
 import type { MotionStyle, MotionValue, PanInfo } from "framer-motion"
 
 interface Props {
@@ -135,9 +139,12 @@ export default function GalleryTrack({
 						// Only the centred slide is exposed to assistive tech; the rest sit
 						// off-screen in the strip and would otherwise be announced too.
 						aria-hidden={isActive ? undefined : true}
+						// Read by `useLightboxGestures`, to find the image being zoomed.
+						data-active-slide={isActive ? "" : undefined}
 					>
 						{isActive && onActivateSlide ? (
 							<button
+								id={enlargeButtonId(image)}
 								type="button"
 								onClick={onActivateSlide}
 								aria-label={`Enlarge ${alt}`}

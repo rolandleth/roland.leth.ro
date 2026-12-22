@@ -39,15 +39,15 @@ const sections: LegalSectionEntry[] = [
 					to another plan during the week, with that plan&apos;s name and the
 					day it started, and the moves, swaps and day names you change in that
 					week; the sets you log, with their exercise, values, day and time; the
-					exercises you create, the ones you hide from the library included;
-					any changes you make to an exercise&apos;s muscles; and the notes you
-						write on exercises, one per exercise) is stored on your
-					device, and so are your settings, such as units and theme. If
-					you&apos;re signed in to iCloud and iCloud is on for Weekly Gym, all
-					of it also syncs through your own iCloud account and is stored there,
-					to keep it in step across your devices. The app icon you pick stays on
-					each device, where iOS keeps it. This sync is handled by Apple and
-					governed by <AppleLegalLink />. We have no access to any of it.
+					exercises you create, the ones you hide from the library included; any
+					changes you make to an exercise&apos;s muscles; and the notes you
+					write on exercises, one per exercise) is stored on your device, and so
+					are your settings, such as units and theme. If you&apos;re signed in
+					to iCloud and iCloud is on for Weekly Gym, all of it also syncs
+					through your own iCloud account and is stored there, to keep it in
+					step across your devices. The app icon you pick stays on each device,
+					where iOS keeps it. This sync is handled by Apple and governed by{" "}
+					<AppleLegalLink />. We have no access to any of it.
 				</p>
 				<p>
 					When you delete a plan, its days and exercises are deleted and it
@@ -55,11 +55,11 @@ const sections: LegalSectionEntry[] = [
 					and the date you deleted it, so that a device that still has the plan
 					can&apos;t sync it back. Past weeks keep their copy of the plan and
 					its name.
-					</p>
-					<p>
-						When you clear a note, its text is removed, but an empty entry for the
-						exercise stays, so that an older copy of the note on another device
-						can&apos;t sync back.
+				</p>
+				<p>
+					When you clear a note, its text is removed, but an empty entry for the
+					exercise stays, so that an older copy of the note on another device
+					can&apos;t sync back.
 				</p>
 				<p>
 					Weekly Gym has no sync switch of its own: it follows each
@@ -98,9 +98,9 @@ const sections: LegalSectionEntry[] = [
 					your other devices once you next open Weekly Gym on that device. With
 					Weekly Gym on your Apple Watch, the controls and complications there
 					are the watch app&apos;s own, described under Apple Watch below.
-					Without it, watchOS 26 or later can show your iPhone&apos;s controls in
-					the watch&apos;s Control Center, and a control you use there runs on
-					your iPhone, which saves the set.
+					Without it, watchOS 26 or later can show your iPhone&apos;s controls
+					in the watch&apos;s Control Center, and a control you use there runs
+					on your iPhone, which saves the set.
 				</p>
 				<p>
 					Siri and, on iPhone, the Action button run Weekly Gym&apos;s shortcuts
@@ -129,27 +129,27 @@ const sections: LegalSectionEntry[] = [
 					If you use Weekly Gym on Apple Watch, Weekly Gym on your iPhone sends
 					the watch what it needs to show your week and to log it: this
 					week&apos;s and next week&apos;s planned exercises, as your weeks have
-					them, with their names and types (the exercises you created
-					included), days, planned sets, values and supersets; this week&apos;s
-					logged sets, with their exercise, values, day and time; the exercises
-					you logged recently, whose names Siri and Log a Set use on the watch;
-					the values of the last set you logged of each of these exercises; the
-					day your weeks start on; five settings: the weight unit, the Weight
-					step, One tap logs, In a superset a tap logs, and Haptics; and whether
-					it has saved what the watch sent. The watch gets no plan names, day
+					them, with their names and types (the exercises you created included),
+					days, planned sets, values and supersets; this week&apos;s logged
+					sets, with their exercise, values, day and time; the exercises you
+					logged recently, whose names Siri and Log a Set use on the watch; the
+					values of the last set you logged of each of these exercises; the day
+					your weeks start on; five settings: the weight unit, the Weight step,
+					One tap logs, In a superset a tap logs, and Haptics; and whether it
+					has saved what the watch sent. The watch gets no plan names, day
 					names, notes, muscles or earlier weeks. It keeps the latest of what it
 					gets to show it, along with what you&apos;ve logged or changed there
-					until your iPhone has it, your last log, so that you can undo it, and a
-					message it has yet to show you, such as one about a log your iPhone
+					until your iPhone has it, your last log, so that you can undo it, and
+					a message it has yet to show you, such as one about a log your iPhone
 					couldn&apos;t save.
 				</p>
 				<p>
 					What you log, change or remove on the watch, with its time, goes to
-					Weekly Gym on your iPhone, which saves it and syncs it like any set you
-					log there. The watch&apos;s controls and complications read what the
-					watch keeps, and a set you log with them goes to your iPhone the same
-					way. Apple carries what your iPhone and your watch send each other, and
-					none of it reaches us.
+					Weekly Gym on your iPhone, which saves it and syncs it like any set
+					you log there. The watch&apos;s controls and complications read what
+					the watch keeps, and a set you log with them goes to your iPhone the
+					same way. Apple carries what your iPhone and your watch send each
+					other, and none of it reaches us.
 				</p>
 			</>
 		),
@@ -172,8 +172,8 @@ const sections: LegalSectionEntry[] = [
 				weight, reps and seconds, with its exercise&apos;s name, its type and
 				the ID Weekly Gym uses for it. It then opens the share sheet. The file
 				goes only where you choose to send it, and we never receive it. The app
-				keeps the file in its temporary storage until your next export or shared plan replaces
-				it or iOS clears that storage.
+				keeps the file in its temporary storage until your next export or shared
+				plan replaces it or iOS clears that storage.
 			</p>
 		),
 	},
@@ -182,8 +182,8 @@ const sections: LegalSectionEntry[] = [
 		content: (
 			<>
 				<p>
-					Share plan…, in the Plan tab and in the list of plans, writes a plan to
-					a file on your device and opens the share sheet. The file holds the
+					Share plan…, in the Plan tab and in the list of plans, writes a plan
+					to a file on your device and opens the share sheet. The file holds the
 					plan&apos;s name, its days and their names, and each exercise with its
 					name, sets, reps or seconds and superset, plus the name, type and
 					muscles of the exercises you created that the plan uses. It holds no

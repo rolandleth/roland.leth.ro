@@ -11,6 +11,10 @@ import { isAbortError } from "@/lib/client/isAbortError"
  */
 export type Commit = () => void
 
+/** Shown when the server answered with something that isn't JSON. */
+export const UNREADABLE_REPLY_MESSAGE =
+	"The server's reply couldn't be read. Please retry."
+
 export interface AdminAction<A extends string> {
 	/** Which action is in flight, or `null`. Drives per-button pending labels. */
 	pending: A | null
@@ -102,7 +106,14 @@ export function useAdminAction<A extends string>(options: {
 
 				// eslint-disable-next-line no-console
 				console.warn(`${logTag} request failed`, err)
-				setError(networkErrorMessage)
+				// `response.json()` throws a `SyntaxError` on a body that isn't JSON:
+				// the server answered, so "network error" would send the admin to
+				// check the wrong thing.
+				setError(
+					err instanceof SyntaxError
+						? UNREADABLE_REPLY_MESSAGE
+						: networkErrorMessage
+				)
 			} finally {
 				if (isLatest()) {
 					setPending(null)

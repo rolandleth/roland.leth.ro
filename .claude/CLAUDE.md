@@ -161,7 +161,8 @@ write has local media, and it lists the store once per run.
 `db:import-posts` acts on the 10 newest files by filename datetime unless told
 otherwise: `--last=N` changes the count, `--last=0` takes every file. It still
 parses the whole folder, so a new file that reuses an old file's slug skips as a
-duplicate instead of overwriting the old post.
+duplicate instead of overwriting the old post. The oldest file by filename
+datetime owns a shared slug; files at the same datetime all skip.
 
 A project manifest with `"isDraft": true` is skipped by `db:import-projects`,
 named or not, and counted as skipped rather than failed, so an app can be staged
@@ -172,7 +173,10 @@ live as it was, and a real run warns that it does.
 A re-import replaces the project row wholesale, so an admin edit to a field the
 manifest also sets is lost. The run warns with the names of the stored fields
 it replaced with a different value; it can't tell an admin edit from an older
-import, so the list includes the manifest's own changes too.
+import, so the list includes the manifest's own changes too. A manifest without
+`sortOrder` keeps the project's place, and one that changes nothing keeps
+`updatedAt`, the sitemap's last-change date. A key the schema doesn't know is
+refused by name, since dropping it would clear the stored field.
 
 A draft is hidden; a coming-soon project is shown. Every manifest sets
 `"status"`: `comingSoon`, `live` or `discontinued` (the admin form has the same
@@ -194,6 +198,17 @@ old media and say so, an admin delete keeps the row's media, and
 goes with the next production import that writes the same post or project. The
 check reads only the host, so a remote database that isn't production's still
 deletes. Both media imports print the database they target on their second line.
+
+A production import keeps the media of the version it replaced, because the
+cached page shows that version until the Revalidate panel runs. The next import
+that writes the same post or project deletes it.
+
+`db:import-guides` gives a guide in a topic folder its topic's project: the
+stored one, or the file's when the run creates the topic or updates it with
+`--overwrite`. An updated topic's new project also goes to its guides that have
+no file in the folder. A topic that can't be written (its slug is a guide's, or
+its project doesn't exist) takes its folder's guides with it, so none of them is
+written without a topic.
 
 There are no migrations. Schema changes go through `db:push`, and there is no
 `prisma/migrations` folder. `db:push` can't tell a rename from a drop plus an add,
@@ -228,9 +243,10 @@ A file gets its URL one of three ways:
   `db:import-posts` uploads it to Blob under `posts/<section>/<slug>/`, keyed by
   its content, and stores the body with the Blob URL. The file keeps the relative
   path, so an editor's preview still finds it. Only posts the run writes upload
-  anything, a re-run reuses what is stored, and after the write the blobs a post
-  no longer names are deleted (never from a local database; see "Commands"
-  above). A post with a missing or unsupported media file
+  anything, a re-run reuses what is stored, and after the write the blobs that
+  neither the post's new body nor the one it replaced names are deleted (never
+  from a local database; see "Commands" above). A post with a missing or
+  unsupported media file
   is skipped whole, as is a path with `..` in it. The admin bulk upload gets only
   the `.md` file, so it skips a post that references local media.
 - **Admin.** The post form's "Upload video" button sends the file from the
@@ -257,7 +273,9 @@ blobs its body names are deleted, because that prefix can belong to another
 post with the same slug. Before any post media delete, here and in the import's
 sweep, the posts table is asked which of the blobs another post's body still
 names, and those stay: a moved post links into its old prefix, and two posts can
-share one content-addressed file. A failed check deletes nothing. The cleanup
+share one content-addressed file. A project's media gets a wider check
+(`src/lib/db/projectMediaReferences.ts`): posts, guides, topic hubs and other
+projects. A failed check deletes nothing. The cleanup
 runs after the row is gone and never fails the delete; a failure is a warning in
 the route's log, with how many blobs went before it. Files uploaded through
 the admin have UUID keys at the store root and are left to
@@ -380,6 +398,8 @@ regenerate has the same effect as the scheduled run**. Three ways, narrowest fir
    A page named in the panel is dropped at once, so naming one that was deleted
    or unpublished clears it; the "All" buttons only mark pages stale, and a
    removed page can survive them (`detailRevalidationProfile` has the reason).
+   The panel names every entry that has no row, since a typo looks like a
+   deleted page.
 3. Purge the cache or redeploy from the Vercel dashboard. Works, but drops every
    unrelated cached page too, so the whole site cold-renders on next hit.
 

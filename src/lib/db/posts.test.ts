@@ -15,9 +15,11 @@ import {
 	loadPostForAdmin,
 	loadPostResolution,
 	loadPostRowResolution,
+	revalidateAllPosts,
 	revalidatePost,
 	revalidatePostDetails,
 	revalidatePostSection,
+	SEARCH_RESULT_LIMIT,
 	searchPosts,
 } from "@/lib/db/posts"
 import { PAGE_SIZE } from "@/lib/utils/pagination"
@@ -811,31 +813,69 @@ describe("searchPosts", () => {
 		],
 		["is case-insensitive", "TYPESCRIPT", "TypeScript tricks"],
 	])("%s", async (_label, query, expectedTitle) => {
-		const results = await searchPosts("tech", query)
+		const { posts: results } = await searchPosts("tech", query)
 		expect(results).toHaveLength(1)
 		expect(results[0].title).toBe(expectedTitle)
 	})
 
+	it("searches only the section's published posts that are already out", async () => {
+		await searchPosts("tech", "swift")
+
+		const { where } = vi.mocked(prisma.post.findMany).mock.calls[0][0] as {
+			where: { AND: unknown[] }
+		}
+		expect(where.AND).toContainEqual({
+			section: "tech",
+			published: true,
+			datetime: { lte: expect.any(String) },
+		})
+	})
+
+	it("doesn't load the bodies it matched on", async () => {
+		await searchPosts("tech", "swift")
+
+		const { select } = vi.mocked(prisma.post.findMany).mock.calls[0][0] as {
+			select: Record<string, boolean>
+		}
+		expect(select).not.toHaveProperty("body")
+	})
+
+	it.each([
+		["exactly the limit", SEARCH_RESULT_LIMIT, false],
+		["one more than the limit", SEARCH_RESULT_LIMIT + 1, true],
+	])("with %s matching", async (_label, count, hasMore) => {
+		const matches = Array.from({ length: count }, () => makePost())
+		vi.mocked(prisma.post.findMany).mockResolvedValue(
+			matches as unknown as Post[]
+		)
+
+		const results = await searchPosts("tech", "swift")
+
+		expect(results.posts).toHaveLength(SEARCH_RESULT_LIMIT)
+		expect(results.hasMore).toBe(hasMore)
+		expect(prisma.post.findMany).toHaveBeenCalledWith(
+			expect.objectContaining({ take: SEARCH_RESULT_LIMIT + 1 })
+		)
+	})
+
 	it("matches across both title and body in the same result set", async () => {
 		// 'swift' appears in three titles/bodies
-		const results = await searchPosts("tech", "swift")
+		const { posts: results } = await searchPosts("tech", "swift")
 		expect(results).toHaveLength(3)
 	})
 
-	it("returns an empty array when no posts match", async () => {
+	it("returns no posts when none match", async () => {
 		const results = await searchPosts("tech", "python")
-		expect(results).toHaveLength(0)
+		expect(results).toEqual({ posts: [], hasMore: false })
 	})
 
-	it("returns an empty array for an empty query without hitting the database", async () => {
-		const results = await searchPosts("tech", "")
-		expect(results).toEqual([])
-		expect(prisma.post.findMany).not.toHaveBeenCalled()
-	})
-
-	it("returns an empty array for a whitespace-only query", async () => {
-		const results = await searchPosts("tech", "   ")
-		expect(results).toEqual([])
+	it.each([
+		["an empty", ""],
+		["a whitespace-only", "   "],
+		["a one-character", "a"],
+	])("doesn't hit the database for %s query", async (_label, query) => {
+		const results = await searchPosts("tech", query)
+		expect(results).toEqual({ posts: [], hasMore: false })
 		expect(prisma.post.findMany).not.toHaveBeenCalled()
 	})
 
@@ -1198,6 +1238,31 @@ describe("expirePost", () => {
 
 		expect(revalidateTag).toHaveBeenCalledWith("post-life-two", { expire: 0 })
 		expect(revalidateTag).toHaveBeenCalledWith("blog-life", "max")
+	})
+})
+
+// #endregion
+
+// #region revalidateAllPosts
+
+describe("revalidateAllPosts", () => {
+	it("busts every post page and both sections' lists and feeds", () => {
+		vi.mocked(revalidateTag).mockClear()
+
+		revalidateAllPosts()
+
+		expect(
+			new Set(vi.mocked(revalidateTag).mock.calls.map((call) => call[0]))
+		).toEqual(
+			new Set([
+				"post-pages",
+				"posts",
+				"feed-tech",
+				"blog-tech",
+				"feed-life",
+				"blog-life",
+			])
+		)
 	})
 })
 

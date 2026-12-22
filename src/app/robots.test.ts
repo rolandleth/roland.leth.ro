@@ -30,7 +30,10 @@ describe("robots — rules", () => {
 		const result = await robots()
 		expect(result.rules).toEqual([
 			{ userAgent: "*", allow: "/api/feed/", disallow: "/api/" },
-			{ userAgent: "CCBot", disallow: ["/about$", "/life$"] },
+			{
+				userAgent: "CCBot",
+				disallow: ["/api/", "/about$", "/life$", "/blog/life$", "/blog/life/"],
+			},
 		])
 	})
 
@@ -44,13 +47,16 @@ describe("robots — rules", () => {
 		expect(ruleFor(result.rules, "*")?.allow).toBe("/api/feed/")
 	})
 
-	it("exact-blocks /about and /life for CCBot only", async () => {
+	it("blocks the life posts and /api/ in CCBot's own group, the only one it reads", async () => {
 		const result = await robots()
+		const disallow = ruleFor(result.rules, "CCBot")?.disallow
+
+		expect(disallow).toContain("/api/")
+		expect(disallow).toContain("/blog/life$")
+		expect(disallow).toContain("/blog/life/")
 		// `$`-anchored so the block can't leak onto a future `/lifestyle`.
-		expect(ruleFor(result.rules, "CCBot")?.disallow).toEqual([
-			"/about$",
-			"/life$",
-		])
+		expect(disallow).toContain("/life$")
+		expect(disallow).toContain("/about$")
 	})
 
 	it("does not advertise admin or auth paths", async () => {

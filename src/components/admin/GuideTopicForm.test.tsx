@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { expectFailedSave } from "@/test/adminForms"
+import { expectFailedSave, expectLockedWhileSaving } from "@/test/adminForms"
 import {
 	mockFetchError,
 	mockFetchOk,
@@ -34,6 +34,34 @@ beforeEach(() => {
 	vi.resetAllMocks()
 	mockRouter()
 })
+
+// #region Delete
+
+describe("GuideTopicForm — delete", () => {
+	it("says on the page why a topic with guides can't be deleted", () => {
+		render(
+			<GuideTopicForm initialData={initialData} projects={[]} guideCount={2} />
+		)
+		const button = screen.getByRole("button", { name: "Delete" })
+
+		expect(button).toBeDisabled()
+		expect(button).toHaveAccessibleDescription(
+			"Move or delete this topic's guides first."
+		)
+		expect(
+			screen.getByText("Move or delete this topic's guides first.")
+		).toBeVisible()
+	})
+
+	it("gives no reason when the topic can be deleted", () => {
+		render(<GuideTopicForm initialData={initialData} projects={[]} />)
+
+		expect(screen.getByRole("button", { name: "Delete" })).toBeEnabled()
+		expect(screen.queryByText(/move or delete/i)).not.toBeInTheDocument()
+	})
+})
+
+// #endregion
 
 // #region Unsaved changes
 
@@ -82,6 +110,15 @@ describe("GuideTopicForm — unsaved changes", () => {
 			push,
 			saveButton: /save topic/i,
 		})
+	})
+
+	// The assertions are in `expectLockedWhileSaving`, which the lint rule can't
+	// see into.
+	// eslint-disable-next-line sonarjs/assertions-in-tests
+	it("locks the form while a save runs, and unlocks it when the save fails", async () => {
+		render(<GuideTopicForm initialData={initialData} projects={[]} />)
+
+		await expectLockedWhileSaving({ user, saveButton: /save topic/i })
 	})
 })
 

@@ -23,17 +23,38 @@ describe("namedByOtherPosts", () => {
 		expect([...named]).toEqual([SHOT])
 	})
 
-	it("asks with one `contains` per URL, and only for the bodies", async () => {
+	it("asks with one `contains` per URL, and for the cover images", async () => {
 		const { client, findMany } = tableWith()
 
 		await namedByOtherPosts(client, null)([SHOT, DEMO])
 
-		expect(findMany).toHaveBeenCalledWith({
-			where: {
-				OR: [{ body: { contains: SHOT } }, { body: { contains: DEMO } }],
-			},
-			select: { body: true },
-		})
+		expect(findMany).toHaveBeenCalledWith(
+			expect.objectContaining({
+				where: {
+					OR: [
+						{ imageUrl: { in: [SHOT, DEMO] } },
+						{
+							OR: [{ body: { contains: SHOT } }, { body: { contains: DEMO } }],
+						},
+					],
+				},
+			})
+		)
+	})
+
+	it("keeps the swept post's own cover, but not what its old body named", async () => {
+		// The import never writes `imageUrl`, so the post still shows the cover.
+		const findMany = vi.fn(async () => [
+			{ section: "life", slug: "foo", imageUrl: SHOT, body: `![](${DEMO})` },
+		])
+		const client = { post: { findMany } } as unknown as PostBodySearch
+
+		const named = await namedByOtherPosts(client, {
+			section: "life",
+			slug: "foo",
+		})([SHOT, DEMO])
+
+		expect([...named]).toEqual([SHOT])
 	})
 
 	it("leaves the swept post itself out", async () => {
@@ -43,9 +64,12 @@ describe("namedByOtherPosts", () => {
 
 		expect(findMany).toHaveBeenCalledWith(
 			expect.objectContaining({
-				where: expect.objectContaining({
-					NOT: { section: "life", slug: "foo" },
-				}),
+				where: {
+					OR: [
+						expect.anything(),
+						expect.objectContaining({ NOT: { section: "life", slug: "foo" } }),
+					],
+				},
 			})
 		)
 	})

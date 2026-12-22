@@ -125,6 +125,7 @@ export default async function ProjectsTab({ query, page }: Props) {
 							<Link
 								href={`/admin/projects/${project.id}/edit`}
 								prefetch={false}
+								aria-label={`Edit ${project.name}`}
 								className="text-secondary hover:text-primary text-xs transition-colors"
 							>
 								Edit

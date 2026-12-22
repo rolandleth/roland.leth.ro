@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation"
 import { useEffect, useRef, useState } from "react"
 import ErrorMessage from "@/components/admin/ErrorMessage"
 import { parseBulkImportFilename } from "@/lib/api/bulkImportParser"
-import { BULK_MAX_FILES } from "@/lib/api/schemas"
+import { BULK_MAX_FILES } from "@/lib/api/limits"
 import { isAbortError } from "@/lib/client/isAbortError"
 import { readErrorMessage } from "@/lib/client/readErrorMessage"
 import { SECTIONS, type Section } from "@/lib/db/sections"
@@ -28,6 +28,7 @@ export default function PostBulkImport() {
 	const [error, setError] = useState<string | null>(null)
 	const [result, setResult] = useState<ImportResult | null>(null)
 
+	const inputRef = useRef<HTMLInputElement>(null)
 	const isMountedRef = useRef(true)
 	const abortRef = useRef<AbortController | null>(null)
 
@@ -84,14 +85,35 @@ export default function PostBulkImport() {
 			// Read all file bodies in parallel. `File.text()` already returns a
 			// promise resolving to UTF-8 decoded contents; no FileReader plumbing
 			// needed.
-			const payloadFiles = await Promise.all(
+			//
+			// A file moved or deleted since it was picked can't be read. It's skipped
+			// by name, like one the server refuses, so the rest still import.
+			const unreadable: ImportResult["skipped"] = []
+			const contents = await Promise.all(
 				files
 					.filter((entry) => entry.parse.ok)
-					.map(async (entry) => ({
-						filename: entry.file.name,
-						content: await entry.file.text(),
-					}))
+					.map(async ({ file }) => {
+						try {
+							return { filename: file.name, content: await file.text() }
+						} catch (err) {
+							// eslint-disable-next-line no-console
+							console.warn(`[admin:posts] couldn't read ${file.name}`, err)
+							unreadable.push({
+								filename: file.name,
+								reason: "The browser couldn't read it. Select it again.",
+							})
+
+							return null
+						}
+					})
 			)
+			const payloadFiles = contents.filter((file) => file != null)
+
+			if (payloadFiles.length === 0) {
+				throw new Error(
+					"The browser couldn't read any of the files. Select them again."
+				)
+			}
 
 			const response = await fetch("/api/admin/posts/bulk", {
 				method: "POST",
@@ -114,9 +136,15 @@ export default function PostBulkImport() {
 				return
 			}
 
-			setResult(data)
+			setResult({ ...data, skipped: [...unreadable, ...data.skipped] })
 			setFiles([])
 			setTruncatedCount(0)
+
+			// The input keeps its own selection, and picking the same files again
+			// (after fixing a skipped one, say) then fires no change event.
+			if (inputRef.current != null) {
+				inputRef.current.value = ""
+			}
 
 			if (data.created > 0) {
 				router.refresh()
@@ -180,6 +208,7 @@ export default function PostBulkImport() {
 					Markdown files
 				</label>
 				<input
+					ref={inputRef}
 					id="bulk-files"
 					type="file"
 					accept=".md,text/markdown"
@@ -250,8 +279,9 @@ export default function PostBulkImport() {
 								Skipped {result.skipped.length}:
 							</p>
 							<ul className="text-secondary list-disc pl-5 text-xs">
-								{result.skipped.map((item) => (
-									<li key={item.filename}>
+								{result.skipped.map((item, index) => (
+									// Two files from different folders can share a name.
+									<li key={`${item.filename}-${index}`}>
 										<code>{item.filename}</code> — {item.reason}
 									</li>
 								))}

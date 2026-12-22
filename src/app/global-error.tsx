@@ -4,13 +4,14 @@ import { useEffect } from "react"
 
 interface Props {
 	error: Error
-	reset: () => void
+	/** Fetches the page again; `reset` would only render the same error. */
+	retry: () => void
 }
 
 // Fires only when the root layout itself throws, so the layout's chrome and
 // `globals.css` are unavailable — inline styles keep the fallback readable
 // without depending on stylesheet load.
-export default function GlobalError({ error, reset }: Props) {
+export default function GlobalError({ error, retry }: Props) {
 	useEffect(() => {
 		// eslint-disable-next-line no-console
 		console.error("[app:global-error]", error)
@@ -41,7 +42,7 @@ export default function GlobalError({ error, reset }: Props) {
 
 					<button
 						type="button"
-						onClick={reset}
+						onClick={retry}
 						style={{
 							padding: "0.5rem 1rem",
 							border: "1px solid currentColor",

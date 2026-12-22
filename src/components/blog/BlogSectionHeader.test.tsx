@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react"
+import { render, screen, waitFor } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 import { setupUser } from "@/test/user"
 import BlogSectionHeader from "./BlogSectionHeader"
@@ -51,6 +51,35 @@ describe("BlogSectionHeader", () => {
 		expect(
 			await screen.findByRole("heading", { level: 1, name: "Tech" })
 		).toBeInTheDocument()
+	})
+
+	it("returns focus to the search button after a cancel", async () => {
+		render(<BlogSectionHeader section="tech" label="Tech" />)
+		await user.click(screen.getByRole("button", { name: /search posts/i }))
+		await user.click(
+			await screen.findByRole("button", { name: /cancel search/i })
+		)
+
+		await waitFor(() =>
+			expect(
+				screen.getByRole("button", { name: /search posts/i })
+			).toHaveFocus()
+		)
+	})
+
+	it("leaves focus on what was clicked outside", async () => {
+		render(
+			<>
+				<BlogSectionHeader section="tech" label="Tech" />
+				<button data-testid="outside">outside</button>
+			</>
+		)
+		await user.click(screen.getByRole("button", { name: /search posts/i }))
+		await screen.findByTestId("search-form")
+		await user.click(screen.getByTestId("outside"))
+		await screen.findByRole("heading", { level: 1, name: "Tech" })
+
+		expect(screen.getByTestId("outside")).toHaveFocus()
 	})
 
 	it("returns to the heading on outside click while searching", async () => {

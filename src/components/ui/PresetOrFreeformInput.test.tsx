@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react"
+import { useState } from "react"
 import { describe, expect, it, vi } from "vitest"
 import { setupUser } from "@/test/user"
 import PresetOrFreeformInput from "./PresetOrFreeformInput"
@@ -123,6 +124,39 @@ describe("PresetOrFreeformInput — interactions", () => {
 		)
 		await user.type(screen.getByPlaceholderText("or type freely…"), "x")
 		expect(onChange).toHaveBeenCalledWith("x")
+	})
+
+	/** Holds the value, as a form does. */
+	function Harness() {
+		const [value, setValue] = useState("")
+
+		return (
+			<PresetOrFreeformInput
+				value={value}
+				onChange={setValue}
+				presets={PRESETS}
+			/>
+		)
+	}
+
+	it("keeps the text input live while typing passes through a preset's name", async () => {
+		render(<Harness />)
+		const input = screen.getByPlaceholderText("or type freely…")
+		await user.type(input, "Apple pie")
+
+		expect(input).toHaveValue("Apple pie")
+		expect(input).not.toBeDisabled()
+	})
+
+	it("hands control back to the dropdown once the typed text is cleared", async () => {
+		render(<Harness />)
+		const input = screen.getByPlaceholderText("or type freely…")
+		await user.type(input, "Apple")
+		await user.clear(input)
+		await user.selectOptions(screen.getByRole("combobox"), "Banana")
+
+		expect(screen.getByRole("combobox")).toHaveValue("Banana")
+		expect(input).toBeDisabled()
 	})
 
 	it("always renders the Freeform… option so preset mode can return to freeform", () => {

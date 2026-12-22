@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation"
 import { useEffect, useRef } from "react"
+import { MAX_SEARCH_QUERY_LENGTH } from "@/lib/utils/searchQuery"
 
 interface Props {
 	section: string
@@ -27,16 +28,23 @@ export default function SearchForm({
 	const inputRef = useRef<HTMLInputElement>(null)
 	const router = useRouter()
 
-	// Imperative focus (instead of `autoFocus` on the input) so focus moves
-	// after React mounts the element — same pattern as `ExpandableSearch`. The
-	// declarative `autoFocus` attribute fires synchronously during render in
-	// some browsers and can race AnimatePresence's enter transition; doing it
-	// here in a layout-time effect avoids the race.
+	// Focus moves in an effect, once the input is in the page, instead of through
+	// the `autoFocus` attribute: that one runs while React is still mounting and
+	// can race AnimatePresence's enter transition.
 	useEffect(() => {
 		if (autoFocus) {
 			inputRef.current?.focus()
 		}
 	}, [autoFocus])
+
+	// The results page stays mounted from one search to the next, and an input
+	// that was typed in ignores a new `defaultValue`. Without this, Back shows
+	// the older results under the newer query.
+	useEffect(() => {
+		if (inputRef.current) {
+			inputRef.current.value = defaultValue ?? ""
+		}
+	}, [defaultValue])
 
 	function handleSubmit(e: React.SyntheticEvent<HTMLFormElement>) {
 		e.preventDefault()
@@ -64,6 +72,8 @@ export default function SearchForm({
 				ref={inputRef}
 				type="search"
 				name="q"
+				aria-label={`Search ${section} posts`}
+				maxLength={MAX_SEARCH_QUERY_LENGTH}
 				defaultValue={defaultValue}
 				placeholder={placeholder}
 				onKeyDown={handleKeyDown}

@@ -8,7 +8,7 @@
 import { Prisma } from "@/generated/prisma/client"
 import type { ProjectPalette, ProjectPlan } from "./projects"
 import type { ProjectSectionLayout } from "@/generated/prisma/enums"
-import type { ProductPageTextKey } from "@/lib/api/schemas"
+import type { ProductPageTextKey } from "@/lib/api/limits"
 
 export type ProductPageInput = Partial<
 	Record<ProductPageTextKey, string | null>

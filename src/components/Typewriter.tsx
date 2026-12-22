@@ -83,30 +83,37 @@ export default function Typewriter({
 	])
 
 	return (
-		<span className={className} aria-label={currentPhrase}>
-			<AnimatePresence mode="wait">
+		<span className={className}>
+			{/* Real text rather than an `aria-label`: a plain span has no role, so
+			    screen readers can ignore a label on it. All the phrases at once, since
+			    one that changes every few seconds can't be read in time. */}
+			<span className="sr-only">{phrases.join(", ")}</span>
+
+			<span aria-hidden>
+				<AnimatePresence mode="wait">
+					<motion.span
+						key={phraseIndex}
+						initial={{ opacity: 0.3 }}
+						animate={{ opacity: 1 }}
+						transition={{ duration: 0.05 }}
+						data-typed
+					>
+						{displayedText}
+					</motion.span>
+				</AnimatePresence>
 				<motion.span
-					key={phraseIndex}
-					initial={{ opacity: 0.3 }}
-					animate={{ opacity: 1 }}
-					transition={{ duration: 0.05 }}
+					className="text-accent ml-0.5 inline-block"
+					animate={{ opacity: [1, 0] }}
+					transition={{
+						duration: 0.6,
+						repeat: Infinity,
+						repeatType: "reverse",
+						ease: "easeInOut",
+					}}
 				>
-					{displayedText}
+					|
 				</motion.span>
-			</AnimatePresence>
-			<motion.span
-				className="text-accent ml-0.5 inline-block"
-				animate={{ opacity: [1, 0] }}
-				transition={{
-					duration: 0.6,
-					repeat: Infinity,
-					repeatType: "reverse",
-					ease: "easeInOut",
-				}}
-				aria-hidden
-			>
-				|
-			</motion.span>
+			</span>
 		</span>
 	)
 }

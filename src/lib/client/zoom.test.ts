@@ -5,6 +5,7 @@ import {
 	clampTranslate,
 	DOUBLE_TAP_SCALE,
 	distance,
+	fittedSize,
 	MAX_SCALE,
 	midpoint,
 	MIN_SCALE,
@@ -58,11 +59,42 @@ describe("clampTranslate", () => {
 		})
 	})
 
+	it("stops at the edges of an image that doesn't fill the stage", () => {
+		// 800×200 inside 800×600: at scale 2 it's 400 tall, still shorter than the
+		// stage, so there's nowhere to go vertically.
+		const content = { width: 800, height: 200 }
+
+		expect(clampTranslate({ x: 900, y: 900 }, 2, stage, content)).toEqual({
+			x: 400,
+			y: 0,
+		})
+	})
+
 	it("leaves an in-bounds pan untouched", () => {
 		expect(clampTranslate({ x: 50, y: -25 }, 2, stage)).toEqual({
 			x: 50,
 			y: -25,
 		})
+	})
+})
+
+describe("fittedSize", () => {
+	it("fits a wide image to the stage's width", () => {
+		expect(fittedSize({ width: 1600, height: 400 }, stage)).toEqual({
+			width: 800,
+			height: 200,
+		})
+	})
+
+	it("fits a tall image to the stage's height", () => {
+		expect(fittedSize({ width: 300, height: 1200 }, stage)).toEqual({
+			width: 150,
+			height: 600,
+		})
+	})
+
+	it("falls back to the stage while the image has no size yet", () => {
+		expect(fittedSize({ width: 0, height: 0 }, stage)).toEqual(stage)
 	})
 })
 

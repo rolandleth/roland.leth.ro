@@ -33,13 +33,17 @@ interface FormStateHandle<T> {
  * Form state plus a typed single-field setter — the identical `useState` +
  * `setField` boilerplate every admin form was hand-rolling. `setState` is also
  * returned for compound updates (e.g. a select that adopts a sibling field's
- * value on change).
+ * value on change). Pass a function when the initial values cost something to
+ * build: like `useState`, it then runs on the first render only.
  */
-export function useFormState<T extends object>(initial: T): FormStateHandle<T> {
-	const [state, setState] = useState<T>(initial)
+export function useFormState<T extends object>(
+	initial: T | (() => T)
+): FormStateHandle<T> {
 	// The first render's values; later `initial` arguments are ignored, as they
-	// are by `useState`.
+	// are by `useState`. The state starts from the same object, so an initializer
+	// that makes random keys runs once and the form starts clean.
 	const [baseline] = useState<T>(initial)
+	const [state, setState] = useState<T>(baseline)
 
 	const setField = useCallback(<K extends keyof T>(field: K, value: T[K]) => {
 		setState((prev) => ({ ...prev, [field]: value }))

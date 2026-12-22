@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { Prisma } from "@/generated/prisma/client"
-import { PRODUCT_PAGE_TEXT_KEYS } from "@/lib/api/schemas"
+import { PRODUCT_PAGE_TEXT_KEYS } from "@/lib/api/limits"
 import { GREEN_BAND_THEME } from "@/test/fixtures"
 import {
 	toFaqCreate,

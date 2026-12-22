@@ -8,9 +8,9 @@
 //   yarn db:import-posts ../blog/tech --last=0        # every file, not the newest 10
 //
 // Reads only the folder's direct `*.md` files — a `drafts/` subfolder never
-// imports. The filename carries datetime + title (same convention as the admin
-// bulk picker); a first line equal to the title is stripped from the body (the
-// content repo keeps the title as the file's first line).
+// imports. The datetime comes from the filename and the title from the file's
+// `title:` frontmatter, as in the admin's bulk upload; the filename's own title
+// text is only for reading a folder listing.
 //
 // A run acts on the 10 newest files by filename datetime, the edit window;
 // `--last=<n>` changes the count and `--last=0` takes every file. The whole
@@ -55,8 +55,8 @@
 // Unchanged files plan zero writes, so re-runs are idempotent.
 //
 // Direct Prisma writes: this deliberately skips the admin API, so it cannot
-// bust the site's caches. After a run with writes, hit "Revalidate caches" in
-// the admin nav so the changes surface.
+// bust the site's caches. After a run with writes, paste the printed posts into
+// the admin dashboard's Revalidate panel so the changes surface.
 //
 // Targets prod by running with prod credentials (DATABASE_URL) in `.env`, the
 // one file the scripts load; see `SCRIPT_CREDENTIALS_HINT`. Always `--dry-run`
@@ -65,12 +65,14 @@
 import "dotenv/config"
 import { readdir, readFile } from "node:fs/promises"
 import path from "node:path"
-import { Prisma } from "@/generated/prisma/client"
 import {
 	namedByOtherPosts,
 	type PostBodySearch,
 } from "@/lib/db/postMediaReferences"
-import { makeScriptPrisma } from "@/lib/db/scriptPrisma"
+import {
+	makeScriptPrisma,
+	SCRIPT_TRANSACTION_OPTIONS,
+} from "@/lib/db/scriptPrisma"
 import {
 	applySlugRewrites,
 	type SlugRewriteOutcome,
@@ -288,6 +290,7 @@ function makeMediaListing(section: Section): () => Promise<ListedBlob[]> {
  */
 async function pruneWrittenMedia(
 	bodyBySlug: ReadonlyMap<string, string>,
+	replacedBySlug: ReadonlyMap<string, ExistingPost>,
 	getListing: (() => Promise<ListedBlob[]>) | null,
 	section: Section,
 	prisma: PostBodySearch
@@ -295,6 +298,7 @@ async function pruneWrittenMedia(
 	await sweepWrittenPostMedia({
 		store: blobStore,
 		bodyBySlug,
+		replacedBySlug,
 		getListing,
 		section,
 		namedElsewhereFor: (slug) => namedByOtherPosts(prisma, { section, slug }),
@@ -342,7 +346,8 @@ async function main(): Promise<void> {
 	// The window is on by default, so a run that leaves files out says so.
 	const scope =
 		leftOut > 0
-			? `the newest ${lastArg.count} of ${files.length}`
+			? // Not `lastArg.count`: a file with no valid date is always kept, on top.
+				`the newest ${files.length - leftOut} of ${files.length}`
 			: `${files.length}`
 
 	console.log(
@@ -437,6 +442,7 @@ async function main(): Promise<void> {
 		if (isDryRun) {
 			await pruneWrittenMedia(
 				writtenBodies(plan, existingBySlug, new Set(writtenSlugs(plan))),
+				existingBySlug,
 				getListing,
 				section,
 				prisma
@@ -461,28 +467,25 @@ async function main(): Promise<void> {
 		// Serializable matches the admin routes, so a concurrent admin edit
 		// can't slip a non-repeatable read between the plan's pre-query and
 		// these writes on the same rows.
-		const created = await prisma.$transaction(
-			async (tx) => {
-				// `skipDuplicates` is the same belt-and-suspenders as the bulk
-				// endpoint: a concurrent create between the pre-query and this
-				// insert becomes a reconciled skip instead of aborting the batch.
-				const created =
-					plan.creates.length > 0
-						? await tx.post.createManyAndReturn({
-								data: plan.creates.map(toCreateRow),
-								skipDuplicates: true,
-								select: { slug: true },
-							})
-						: []
+		const created = await prisma.$transaction(async (tx) => {
+			// `skipDuplicates` is the same belt-and-suspenders as the bulk
+			// endpoint: a concurrent create between the pre-query and this
+			// insert becomes a reconciled skip instead of aborting the batch.
+			const created =
+				plan.creates.length > 0
+					? await tx.post.createManyAndReturn({
+							data: plan.creates.map(toCreateRow),
+							skipDuplicates: true,
+							select: { slug: true },
+						})
+					: []
 
-				for (const update of plan.updates) {
-					await tx.post.update({ where: { id: update.id }, data: update.data })
-				}
+			for (const update of plan.updates) {
+				await tx.post.update({ where: { id: update.id }, data: update.data })
+			}
 
-				return created
-			},
-			{ isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
-		)
+			return created
+		}, SCRIPT_TRANSACTION_OPTIONS)
 
 		// Surface any row `skipDuplicates` ate rather than letting the created
 		// count silently disagree with the plan.
@@ -508,6 +511,7 @@ async function main(): Promise<void> {
 
 		await pruneWrittenMedia(
 			writtenBodies(plan, existingBySlug, written),
+			existingBySlug,
 			getListing,
 			section,
 			prisma

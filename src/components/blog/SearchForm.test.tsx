@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react"
 import { useRouter } from "next/navigation"
 import { beforeEach, describe, expect, it, vi } from "vitest"
+import { MAX_SEARCH_QUERY_LENGTH } from "@/lib/utils/searchQuery"
 import { setupUser } from "@/test/user"
 import SearchForm from "./SearchForm"
 
@@ -48,6 +49,44 @@ describe("SearchForm — imperative focus (Phase 8)", () => {
 		render(<SearchForm section="tech" autoFocus />)
 		const input = screen.getByRole("searchbox")
 		expect(input).not.toHaveAttribute("autoFocus")
+	})
+})
+
+describe("SearchForm: input", () => {
+	it("is named for screen readers, not only by its placeholder", () => {
+		mockRouter()
+		render(<SearchForm section="tech" />)
+
+		expect(
+			screen.getByRole("searchbox", { name: "Search tech posts" })
+		).toBeInTheDocument()
+	})
+
+	it("follows the query when Back changes it", async () => {
+		// The page stays mounted between two searches, and a typed-in input
+		// ignores a new `defaultValue`.
+		mockRouter()
+		const { rerender } = render(
+			<SearchForm section="tech" defaultValue="swift" />
+		)
+		const input = screen.getByRole("searchbox")
+		await user.clear(input)
+		await user.type(input, "kotlin")
+
+		rerender(<SearchForm section="tech" defaultValue="kotlin" />)
+		rerender(<SearchForm section="tech" defaultValue="swift" />)
+
+		expect(input).toHaveValue("swift")
+	})
+
+	it("doesn't accept more than the search uses", () => {
+		mockRouter()
+		render(<SearchForm section="tech" />)
+
+		expect(screen.getByRole("searchbox")).toHaveAttribute(
+			"maxlength",
+			String(MAX_SEARCH_QUERY_LENGTH)
+		)
 	})
 })
 

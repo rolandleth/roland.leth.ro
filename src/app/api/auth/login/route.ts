@@ -7,6 +7,7 @@ import { refuseCrossSiteWrite } from "@/lib/api/sameOrigin"
 import { loginSchema } from "@/lib/api/schemas"
 import { verifyCredentials, createSession } from "@/lib/auth/auth"
 import { getIpHashSecret, getRedisConfig } from "@/lib/auth/env"
+import { errorDetails } from "@/lib/utils/errorMessage"
 
 // Construct from the resolved config object so the abstraction in `env.ts`
 // stays the single source of truth — `Redis.fromEnv()` would re-read
@@ -28,6 +29,13 @@ const ratelimit =
 				prefix: "rl:login",
 			})
 		: null
+
+if (redisConfig === null) {
+	// eslint-disable-next-line no-console
+	console.warn(
+		"[api:auth:login] Redis not configured, login attempts are not rate limited"
+	)
+}
 
 if (redisConfig !== null && ipHashSecret === null) {
 	// Visible config gap: Redis is wired but the HMAC secret isn't, so the
@@ -121,7 +129,17 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
 	if (ratelimit) {
 		try {
-			const { success } = await ratelimit.limit(key)
+			const { success, reason } = await ratelimit.limit(key)
+
+			if (reason === "timeout") {
+				// Upstash's client answers a slow Redis with a success, so without
+				// this line rate limiting would be off with no trace. The request
+				// goes through, for the same reason as in the catch below.
+				// eslint-disable-next-line no-console
+				console.error("[api:auth:login] rate limit timed out, failing open", {
+					key,
+				})
+			}
 
 			if (!success) {
 				// Routine adversarial signal — a botnet hitting the limiter is
@@ -191,22 +209,34 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
 	const { email, password } = parsed.data
 
-	if (!(await verifyCredentials(email, password))) {
-		// Logs the attempt (not the credentials) so repeated failures are visible
-		// without leaking secrets. The key is the HMAC pseudonym when the secret
-		// is configured and the literal "global" fallback otherwise — never a
-		// raw IP — so failures always correlate with the rate-limit lines above
-		// and the payload shape stays constant. Warn (not error) for the same
-		// reason as the rate-limit demotion: credential stuffing is a routine
-		// adversarial signal that would otherwise dominate the error log under
-		// any sustained probe.
-		// eslint-disable-next-line no-console
-		console.warn("[api:auth:login] invalid credentials", { key })
+	try {
+		if (!(await verifyCredentials(email, password))) {
+			// Logs the attempt (not the credentials) so repeated failures are visible
+			// without leaking secrets. The key is the HMAC pseudonym when the secret
+			// is configured and the literal "global" fallback otherwise — never a
+			// raw IP — so failures always correlate with the rate-limit lines above
+			// and the payload shape stays constant. Warn (not error) for the same
+			// reason as the rate-limit demotion: credential stuffing is a routine
+			// adversarial signal that would otherwise dominate the error log under
+			// any sustained probe.
+			// eslint-disable-next-line no-console
+			console.warn("[api:auth:login] invalid credentials", { key })
 
-		return NextResponse.json({ error: "Invalid credentials" }, { status: 401 })
+			return NextResponse.json(
+				{ error: "Invalid credentials" },
+				{ status: 401 }
+			)
+		}
+
+		await createSession()
+	} catch (error) {
+		// Both read env vars that throw when unset or malformed (`SESSION_SECRET`).
+		// eslint-disable-next-line no-console
+		console.error("[api:auth:login] login failed", errorDetails(error))
+
+		return NextResponse.json({ error: "Login failed" }, { status: 500 })
 	}
 
-	await createSession()
 	// Audit log for successful logins. Failed attempts log above; without this,
 	// the access log can't answer "did the legitimate user log in at 3am".
 	// eslint-disable-next-line no-console

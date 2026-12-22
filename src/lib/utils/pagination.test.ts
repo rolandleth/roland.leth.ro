@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { blogPagePath, PAGE_SIZE } from "@/lib/utils/pagination"
+import { blogPagePath, PAGE_SIZE, postPath } from "@/lib/utils/pagination"
 
 // #region blogPagePath
 
@@ -20,6 +20,18 @@ describe("blogPagePath", () => {
 		// Defensive: `Pagination` derives neighbours arithmetically, and a
 		// `/p/0` or `/p/-1` link would 404 rather than degrade to page 1.
 		expect(blogPagePath("tech", page)).toBe("/blog/tech")
+	})
+})
+
+// #endregion
+
+// #region postPath
+
+describe("postPath", () => {
+	it("puts the post under its section", () => {
+		expect(postPath({ section: "life", slug: "my-post" })).toBe(
+			"/blog/life/my-post"
+		)
 	})
 })
 

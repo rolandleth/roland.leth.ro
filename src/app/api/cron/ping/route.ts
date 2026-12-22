@@ -13,6 +13,11 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 	}
 
 	if (!redis) {
+		// Redis is optional, so this isn't a failure, but the 200 alone would make
+		// a keepalive that lost its env vars look healthy.
+		// eslint-disable-next-line no-console
+		console.warn("[api:cron:ping] Redis not configured, nothing pinged")
+
 		return NextResponse.json({ ok: true })
 	}
 

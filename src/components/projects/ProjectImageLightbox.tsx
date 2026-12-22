@@ -4,9 +4,9 @@ import { AnimatePresence, motion } from "framer-motion"
 import { ChevronLeft, ChevronRight, X } from "lucide-react"
 import { useEffect, useRef } from "react"
 import { createPortal } from "react-dom"
+import { enlargeButtonId, type GalleryImage } from "@/lib/client/gallery"
 import GalleryTrack from "./GalleryTrack"
 import { useLightboxGestures } from "./useLightboxGestures"
-import type { GalleryImage } from "@/lib/client/gallery"
 
 interface Props {
 	isOpen: boolean
@@ -50,9 +50,11 @@ export default function ProjectImageLightbox({
 }: Props) {
 	const dialogRef = useRef<HTMLDivElement | null>(null)
 	const closeButtonRef = useRef<HTMLButtonElement | null>(null)
+	const lastShownRef = useRef<GalleryImage | null>(null)
 	const current = images[index]
 
 	const { x, slideStyle, isZoomed, setStage, handlers } = useLightboxGestures({
+		isOpen,
 		index,
 		count: images.length,
 		canNavigate,
@@ -74,8 +76,18 @@ export default function ProjectImageLightbox({
 		}
 	}, [isOpen])
 
-	// Move focus into the dialog on open and restore it to the trigger on close,
-	// so keyboard users aren't dropped back at the top of the document.
+	// Remembers the last image shown. Not read off `index` on close: a parent may
+	// have reset it in the same render.
+	useEffect(() => {
+		if (isOpen) {
+			lastShownRef.current = current ?? null
+		}
+	}, [isOpen, current])
+
+	// Move focus into the dialog on open and back to the page on close, so
+	// keyboard users aren't dropped back at the top of the document. It goes to
+	// the image the lightbox was closed on: paging moves the page's carousel
+	// along, which removes the button that opened the lightbox.
 	useEffect(() => {
 		if (!isOpen) {
 			return
@@ -84,7 +96,20 @@ export default function ProjectImageLightbox({
 		const previouslyFocused = document.activeElement as HTMLElement | null
 		closeButtonRef.current?.focus()
 
-		return () => previouslyFocused?.focus()
+		return () => {
+			// Nothing had focus (Safari doesn't focus a clicked button), so there
+			// is no place on the page to give it back to.
+			if (previouslyFocused == null || previouslyFocused === document.body) {
+				previouslyFocused?.focus()
+				return
+			}
+
+			const lastShown = lastShownRef.current
+			const enlargeButton =
+				lastShown && document.getElementById(enlargeButtonId(lastShown))
+
+			;(enlargeButton ?? previouslyFocused).focus()
+		}
 	}, [isOpen])
 
 	// Keyboard: Escape closes, arrows paginate, Tab is trapped within the dialog.
@@ -191,6 +216,13 @@ export default function ProjectImageLightbox({
 					exit={{ opacity: 0 }}
 					transition={{ duration: 0.2 }}
 				>
+					{/* Announces paging, like the carousel's. */}
+					<p className="sr-only" aria-live="polite" aria-atomic="true">
+						{`Image ${index + 1} of ${images.length}${
+							current.caption ? `: ${current.caption}` : ""
+						}`}
+					</p>
+
 					{/* Close button — always visible, top-right of the viewport. */}
 					<button
 						ref={closeButtonRef}

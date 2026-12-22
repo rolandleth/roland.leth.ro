@@ -42,6 +42,23 @@ describe("MarkdownEditor edit mode", () => {
 
 // #region Preview mode
 
+describe("MarkdownEditor mode buttons", () => {
+	it("marks the current mode as pressed", async () => {
+		vi.mocked(markdownToReact).mockResolvedValue(<p>parsed</p>)
+		render(<MarkdownEditor value="x" onChange={vi.fn()} />)
+		const edit = screen.getByRole("button", { name: "Edit" })
+		const preview = screen.getByRole("button", { name: "Preview" })
+
+		expect(edit).toHaveAttribute("aria-pressed", "true")
+		expect(preview).toHaveAttribute("aria-pressed", "false")
+
+		await setupUser().click(preview)
+
+		expect(edit).toHaveAttribute("aria-pressed", "false")
+		expect(preview).toHaveAttribute("aria-pressed", "true")
+	})
+})
+
 describe("MarkdownEditor preview mode", () => {
 	it("parses the current value via markdownToReact when toggled to Preview", async () => {
 		vi.mocked(markdownToReact).mockResolvedValue(

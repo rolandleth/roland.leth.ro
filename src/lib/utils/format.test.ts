@@ -67,6 +67,12 @@ describe("parseIntId", () => {
 		expect(parseIntId("-5")).toBe(-5)
 	})
 
+	it("returns null for a number no id column can hold", () => {
+		expect(parseIntId("2147483647")).toBe(2_147_483_647)
+		expect(parseIntId("2147483648")).toBeNull()
+		expect(parseIntId("99999999999999999999")).toBeNull()
+	})
+
 	it("returns null for a float string (strict integer regex)", () => {
 		// `Number.parseInt("3.7", 10)` returns 3, which would let `/admin/posts/3.7/edit`
 		// resolve to id=3 instead of 404. The strict regex rejects it.

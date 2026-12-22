@@ -7,6 +7,7 @@ import { buildPageMetadata } from "@/lib/content/metadata"
 import { loadPostRowResolution } from "@/lib/db/posts"
 import { isValidSection } from "@/lib/db/sections"
 import { calculateReadingTime, formatDate } from "@/lib/utils/format"
+import { postPath } from "@/lib/utils/pagination"
 import type { Metadata } from "next"
 
 interface Props {
@@ -64,7 +65,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 	return {
 		...buildPageMetadata({
 			title: resolved.post.title,
-			path: `/blog/${section}/${slug}`,
+			path: postPath({ section, slug }),
 			feed: feedLinkForSection(section),
 		}),
 		robots: { index: false, follow: false },
@@ -91,7 +92,7 @@ export default async function OverridePreviewPage({ params }: Props) {
 	// the same slug can be re-scheduled, and a browser that cached a permanent
 	// redirect would keep bouncing off this route without asking the server.
 	if (resolved.status === "live") {
-		redirect(`/blog/${section}/${slug}`)
+		redirect(postPath({ section, slug }))
 	}
 
 	// The only trace this URL leaves. Access control here is the URL itself, so

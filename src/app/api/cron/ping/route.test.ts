@@ -120,6 +120,9 @@ describe("GET /api/cron/ping — no Redis configured", () => {
 		expect(response.status).toBe(200)
 		const data = await response.json()
 		expect(data.ok).toBe(true)
+		expect(vi.mocked(console.warn)).toHaveBeenCalledWith(
+			"[api:cron:ping] Redis not configured, nothing pinged"
+		)
 	})
 })
 

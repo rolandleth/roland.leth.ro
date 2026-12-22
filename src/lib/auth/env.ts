@@ -31,9 +31,12 @@ const envSchema = z.object({
 	// Even-length hex only: `Buffer.from(odd, "hex")` silently drops the last
 	// nibble, which would let `verifyCredentials` compare bcrypt against a
 	// truncated hash. Empty string is still allowed so the `nonEmpty` path can
-	// produce a "not set" error instead of a Zod regex failure.
+	// produce a "not set" error instead of a Zod regex failure. Trimmed before the
+	// check: `nonEmpty` trims every other value on read, but a newline pasted
+	// after this one would fail the regex first and take every accessor down.
 	ADMIN_HASH_PASSWORD: z
 		.string()
+		.trim()
 		.regex(/^([0-9a-f]{2})*$/i, "must be even-length hex")
 		.optional(),
 	CRON_SECRET: z.string().optional(),
@@ -170,7 +173,9 @@ export function getAdminCredentials(): {
 		return null
 	}
 
-	return { email, passwordHash }
+	// Lowercased like the submitted one (`loginSchema`): compared as typed, a
+	// capital in the variable refuses every login.
+	return { email: email.toLowerCase(), passwordHash }
 }
 
 /** Cron route bearer token. `null` means no cron auth is configured. */
@@ -198,16 +203,19 @@ export function getSiteUrl(): string {
 	const explicit = nonEmpty(env.NEXT_PUBLIC_SITE_URL)
 
 	if (explicit !== null) {
-		// `new URL(...).origin` normalizes (strips path/trailing slash) and rejects
-		// a value with no scheme, so a malformed override fails loudly right here.
-		try {
-			return new URL(explicit).origin
-		} catch {
+		// `origin` normalizes (strips path/trailing slash). The scheme is checked by
+		// name: `localhost:3000` parses, with `localhost:` as its scheme and the
+		// string "null" as its origin.
+		const url = URL.parse(explicit)
+
+		if (url == null || !/^https?:$/.test(url.protocol)) {
 			throw new EnvConfigError(
 				"NEXT_PUBLIC_SITE_URL",
-				`NEXT_PUBLIC_SITE_URL is not a valid absolute URL: ${JSON.stringify(explicit)}`
+				`NEXT_PUBLIC_SITE_URL is not a valid absolute URL (it needs http:// or https://): ${JSON.stringify(explicit)}`
 			)
 		}
+
+		return url.origin
 	}
 
 	const vercelHost = nonEmpty(env.VERCEL_PROJECT_PRODUCTION_URL)

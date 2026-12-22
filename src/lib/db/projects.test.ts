@@ -6,12 +6,12 @@ import {
 	ProjectPageLayout,
 	ProjectProminence,
 	ProjectSectionKind,
+	ProjectSectionLayout,
 	ProjectStatus,
 } from "@/generated/prisma/enums"
 import { prisma } from "@/lib/db/db"
 import {
 	expireProject,
-	getAllProjects,
 	getProjectBySlug,
 	getProjectsForAdmin,
 	getProjectsGalleryCached,
@@ -21,6 +21,7 @@ import {
 	resolveCardImage,
 	resolveHeroImage,
 	resolveOgImage,
+	revalidateAllProjects,
 	revalidateProject,
 	toProjectFormInitialData,
 	type AdminProjectDetail,
@@ -95,51 +96,6 @@ function makeGalleryRow(overrides: {
 		sections,
 	}
 }
-
-// #region getAllProjects
-
-describe("getAllProjects", () => {
-	it("returns the list of projects from prisma", async () => {
-		const projects = [
-			makeProjectListItem({ id: 1, name: "Alpha" }),
-			makeProjectListItem({ id: 2, name: "Beta" }),
-		]
-		vi.mocked(prisma.project.findMany).mockResolvedValue(
-			projects as Awaited<ReturnType<typeof prisma.project.findMany>>
-		)
-
-		const result = await getAllProjects()
-		expect(result).toEqual(projects)
-	})
-
-	it("moves discontinued projects last, as the gallery does", async () => {
-		vi.mocked(prisma.project.findMany).mockResolvedValue([
-			makeProjectListItem({
-				id: 1,
-				name: "Gone",
-				status: ProjectStatus.discontinued,
-			}),
-			makeProjectListItem({
-				id: 2,
-				name: "Digest",
-				status: ProjectStatus.comingSoon,
-			}),
-		] as Awaited<ReturnType<typeof prisma.project.findMany>>)
-
-		const result = await getAllProjects()
-
-		expect(result.map((project) => project.name)).toEqual(["Digest", "Gone"])
-	})
-
-	it("returns an empty array when there are no projects", async () => {
-		vi.mocked(prisma.project.findMany).mockResolvedValue([])
-
-		const result = await getAllProjects()
-		expect(result).toEqual([])
-	})
-})
-
-// #endregion
 
 // #region getProjectsGalleryCached / getProjectsForAdmin
 
@@ -969,6 +925,26 @@ describe("toProjectFormInitialData", () => {
 		expect(section.items).toEqual([step])
 	})
 
+	it("gives a text section stored without a layout the stacked one the page renders", () => {
+		// The form shows "Stacked" for it, and the update schema refuses a text
+		// section with no layout, so sending the null back failed every save.
+		const detail = makeAdminDetail()
+		detail.sections[0].layout = null
+
+		const [section] = toProjectFormInitialData(detail).sections
+
+		expect(section.layout).toBe(ProjectSectionLayout.stacked)
+	})
+
+	it("keeps a stored layout", () => {
+		const detail = makeAdminDetail()
+		detail.sections[0].layout = ProjectSectionLayout.split
+
+		const [section] = toProjectFormInitialData(detail).sections
+
+		expect(section.layout).toBe(ProjectSectionLayout.split)
+	})
+
 	it("preserves top-level project fields untouched", () => {
 		const detail = makeAdminDetail()
 		const data = toProjectFormInitialData(detail)
@@ -1010,6 +986,19 @@ describe("revalidateProject", () => {
 			"project-my-app",
 			"max"
 		)
+	})
+})
+
+describe("revalidateAllProjects", () => {
+	it("busts every project page and the lists", () => {
+		vi.mocked(revalidateTag).mockClear()
+
+		revalidateAllProjects()
+
+		expect(vi.mocked(revalidateTag).mock.calls).toEqual([
+			["project-pages", "max"],
+			["projects", "max"],
+		])
 	})
 })
 

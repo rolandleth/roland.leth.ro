@@ -32,9 +32,12 @@ function hasExtraPayments(extraPayments: ComputeParams["extraPayments"]) {
 
 function Calculator({
 	params,
+	results,
 	onChange,
 }: {
 	params: ComputeParams
+	/** `computeLoan(params)`, computed by the parent, which also compares it. */
+	results: ComputeReturn
 	onChange: (updated: ComputeParams) => void
 }) {
 	// Starts open when `params` already carry extra payments — the comparison
@@ -43,10 +46,6 @@ function Calculator({
 	const [isExtraPaymentsEnabled, setIsExtraPaymentsEnabled] = useState(() =>
 		hasExtraPayments(params.extraPayments)
 	)
-	// `computeLoan` runs a per-month amortization loop (up to `period` iterations);
-	// cache while the user is editing unrelated fields to avoid recomputing on
-	// every keystroke.
-	const results = useMemo(() => computeLoan(params), [params])
 
 	const handleExtraPaymentsToggle = (
 		e: React.ChangeEvent<HTMLInputElement>
@@ -173,6 +172,8 @@ export default function LoanCalculatorClient() {
 		setSecondParams(isComparing ? null : { ...firstParams })
 	}
 
+	// `computeLoan` runs a loop of up to `period` months, so each side is cached
+	// while the other one is edited.
 	const firstResults = useMemo(() => computeLoan(firstParams), [firstParams])
 	const secondResults = useMemo(
 		() => (secondParams ? computeLoan(secondParams) : null),
@@ -188,10 +189,18 @@ export default function LoanCalculatorClient() {
 			<div
 				className={`grid gap-8 ${isComparing ? "lg:grid-cols-2" : "max-w-sm"}`}
 			>
-				<Calculator params={firstParams} onChange={setFirstParams} />
+				<Calculator
+					params={firstParams}
+					results={firstResults}
+					onChange={setFirstParams}
+				/>
 
-				{isComparing && secondParams && (
-					<Calculator params={secondParams} onChange={setSecondParams} />
+				{secondParams && secondResults && (
+					<Calculator
+						params={secondParams}
+						results={secondResults}
+						onChange={setSecondParams}
+					/>
 				)}
 			</div>
 

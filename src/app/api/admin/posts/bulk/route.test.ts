@@ -655,6 +655,23 @@ describe("POST /api/admin/posts/bulk side effects", () => {
 		expect(data.map((row) => row.slug)).toEqual(["a-real-post"])
 	})
 
+	it("skips an empty file by name and inserts the rest", async () => {
+		// The request schema used to refuse the whole batch for one empty file.
+		const response = await POST(
+			makeRequest({
+				section: "tech",
+				files: [{ filename: "2026-05-15-empty.md", content: "" }, validFile],
+			})
+		)
+		const json = await response.json()
+
+		expect(response.status).toBeLessThan(300)
+		expect(json.skipped).toEqual([
+			{ filename: "2026-05-15-empty.md", reason: expect.any(String) },
+		])
+		expect(prisma.post.createManyAndReturn).toHaveBeenCalledOnce()
+	})
+
 	it("skips a file that references local media and inserts the rest", async () => {
 		// The upload has the markdown file only. Stored as it is, the relative
 		// path would be a URL that resolves to nothing on the site.

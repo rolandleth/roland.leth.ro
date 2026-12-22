@@ -9,6 +9,12 @@ import {
 	ProjectStatus,
 } from "@/generated/prisma/enums"
 import {
+	BULK_MAX_FILES,
+	IMAGE_TEXT_MAX_CHARS,
+	PRODUCT_PAGE_TEXT_LIMITS,
+	type ProductPageTextKey,
+} from "@/lib/api/limits"
+import {
 	collapseWhitespace,
 	DESCRIPTION_MAX_CHARS,
 } from "@/lib/content/descriptionRules"
@@ -16,6 +22,7 @@ import { SECTIONS } from "@/lib/db/sections"
 import {
 	CANONICAL_SLUG_MESSAGE,
 	CANONICAL_SLUG_PATTERN,
+	isRealDatetime,
 	SLUG_MAX_LENGTH,
 } from "@/lib/utils/format"
 import { BUCKET_SUGGESTED_TAGS } from "@/lib/utils/platforms"
@@ -101,10 +108,14 @@ const canonicalSlug = z
 // `yyyy-MM-dd-HHmm` — same shape as `currentDatetimeString()` and consumed by
 // `postDatetimeToISO`, which returns `undefined` on bad input (callers omit
 // the dependent attribute or fall back). Validating here keeps malformed
-// `datetime` out of the DB on writes; the regex is the load-bearing gate.
-const postDatetime = z.string().regex(/^\d{4}-\d{2}-\d{2}-\d{4}$/, {
-	message: "datetime must be `yyyy-MM-dd-HHmm`",
-})
+// `datetime` out of the DB on writes. The shape alone isn't enough: a date that
+// doesn't exist rolls over when it's shown, and never sorts where it shows.
+const postDatetime = z
+	.string()
+	.refine(
+		(value) => /^\d{4}-\d{2}-\d{2}-\d{4}$/.test(value) && isRealDatetime(value),
+		{ message: "datetime must be a real date and time, as `yyyy-MM-dd-HHmm`" }
+	)
 
 // Collapsed for the same reason as the description: `buildPostMarkdownFile`
 // writes the title into a frontmatter line that a newline would break, and
@@ -151,21 +162,18 @@ export const postUpdateSchema = z.object(postFields).partial()
  */
 export const postFileSchema = z.object(postFields)
 
-// Per-file payload mirrors the strictest body limit from `postCreateSchema`,
-// so a malformed file is rejected at the parser before it ever reaches the
-// per-row insert. The 50-file cap keeps a single bulk request bounded
-// (50 × 100KB ≈ 5MB worst case) — well under any reasonable runtime body
-// limit and short enough that the in-memory pre-query for slug collisions
-// stays fast. Exported so the client form can render "first N of M" without
-// duplicating the constant and drifting from the server cap.
-export const BULK_MAX_FILES = 50
+// A file's content has no limit here: one empty or oversized file would fail the
+// whole batch with an error that names it by index. `validatePostFile` applies
+// the body limits per file and skips the bad one by name. Vercel's 4.5 MB body
+// limit bounds the request, and `BULK_MAX_FILES` keeps the pre-query for slug
+// collisions small.
 export const postBulkImportSchema = z.object({
 	section: z.enum(SECTIONS),
 	files: z
 		.array(
 			z.object({
 				filename: z.string().min(1).max(300),
-				content: z.string().min(1).max(100_000),
+				content: z.string(),
 			})
 		)
 		.min(1)
@@ -202,13 +210,18 @@ export const guideUpdateSchema = z.object(guideFields).partial()
 
 const guideTopicFields = {
 	slug: canonicalSlug,
-	title: z.string().min(1).max(200),
+	// Both collapsed like a guide's, which also refuses one of only spaces.
+	title: collapsedWhitespace.pipe(z.string().min(1).max(200)),
 	// The one-line blurb on a project page. Not a meta description (the hub's
 	// own `<meta>` is derived from it but it isn't the only consumer), so it
 	// gets project-summary headroom rather than the 160-char SERP cap.
-	shortDescription: z.string().min(1).max(300),
-	// The hub body — a landing page in markdown, not manifest data.
-	description: z.string().min(1).max(100_000),
+	shortDescription: collapsedWhitespace.pipe(z.string().min(1).max(300)),
+	// The hub body — a landing page in markdown, not manifest data. The message
+	// names it, since the column's name reads as the short description.
+	description: z
+		.string()
+		.max(100_000)
+		.refine((body) => body.trim() !== "", { message: "The hub body is empty" }),
 	projectSlug: canonicalSlug.nullable().optional(),
 	published: z.boolean().optional(),
 }
@@ -285,13 +298,6 @@ const projectFaqSchema = z.object({
 	answer: z.string().min(1).max(100_000),
 	sortOrder: z.number().int().min(0).optional(),
 })
-
-/**
- * The longest caption or alt text an image may have: a section image's, and
- * the product page's hero image alt. The admin inputs take their `maxLength`
- * from here.
- */
-export const IMAGE_TEXT_MAX_CHARS = 300
 
 const projectSectionImageSchema = z.object({
 	url: httpUrl,
@@ -391,29 +397,6 @@ export const projectPaletteSchema = z.object({
 	light: paletteThemeSchema,
 	dark: paletteThemeSchema,
 })
-
-/**
- * The longest each product-page text field may be. The admin form's inputs
- * take their `maxLength` from here, so the two can't drift.
- */
-export const PRODUCT_PAGE_TEXT_LIMITS = {
-	metaDescription: DESCRIPTION_MAX_CHARS,
-	heroEyebrow: 80,
-	heroHeadline: 80,
-	heroImageAlt: IMAGE_TEXT_MAX_CHARS,
-	storeNote: 120,
-	closingHeadline: 80,
-	closingBody: 200,
-	disclaimer: 300,
-} as const
-
-/** The product page's plain-text columns, one per `PRODUCT_PAGE_TEXT_LIMITS` key. */
-export type ProductPageTextKey = keyof typeof PRODUCT_PAGE_TEXT_LIMITS
-
-/** The product-page text field keys, in the order above. */
-export const PRODUCT_PAGE_TEXT_KEYS = Object.keys(
-	PRODUCT_PAGE_TEXT_LIMITS
-) as ProductPageTextKey[]
 
 /** Trimmed, not blank, capped; null clears it, absent leaves it. */
 function optionalTrimmedText(maxLength: number) {
@@ -773,10 +756,9 @@ export const projectUpdateSchema = z
 
 export const loginSchema = z.object({
 	// Trim + lowercase so a typo with mixed casing or trailing whitespace
-	// matches the case-sensitive `email === ` check inside `verifyCredentials`.
-	email: z
-		.string()
-		.email()
-		.transform((v) => v.trim().toLowerCase()),
+	// matches the case-sensitive `email === ` check inside `verifyCredentials`
+	// (`getAdminCredentials` lowercases its side). Before the email check, which
+	// refuses a padded address.
+	email: z.string().trim().toLowerCase().pipe(z.email()),
 	password: z.string().min(1),
 })

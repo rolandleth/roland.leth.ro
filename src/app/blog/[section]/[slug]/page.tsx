@@ -15,6 +15,7 @@ import {
 	formatDate,
 	postDatetimeToISO,
 } from "@/lib/utils/format"
+import { postPath } from "@/lib/utils/pagination"
 import type { Metadata } from "next"
 
 interface Props {
@@ -55,7 +56,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 		return {
 			...buildPageMetadata({
 				title: resolved.scheduled.title,
-				path: `/blog/${section}/${slug}`,
+				path: postPath({ section, slug }),
 				feed: feedLinkForSection(section),
 			}),
 			robots: { index: false },
@@ -67,15 +68,15 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 	return buildPageMetadata({
 		title: post.title,
 		description: post.description,
-		path: `/blog/${post.section}/${post.slug}`,
+		path: postPath(post),
 		// Posts get shared with tracking params attached the same way guides do,
 		// and each one is reachable from paginated lists and its `.md` twin, so
 		// the self-referencing canonical is load-bearing here too.
-		canonicalPath: `/blog/${post.section}/${post.slug}`,
+		canonicalPath: postPath(post),
 		image: post.imageUrl,
 		publishedTime: postDatetimeToISO(post.datetime),
 		type: "article",
-		markdownPath: `/blog/${post.section}/${post.slug}.md`,
+		markdownPath: `${postPath(post)}.md`,
 		feed: feedLinkForSection(section),
 	})
 }

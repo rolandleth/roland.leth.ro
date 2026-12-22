@@ -23,6 +23,7 @@ export interface GuideFormProjectOption {
 /**
  * The `<select>` value standing in for a null FK — `""` round-trips badly
  * through change handlers, so an explicit sentinel is used and mapped back to
- * `null` on submit.
+ * `null` on submit. The underscores keep it out of the slug alphabet, so no
+ * project's slug can equal it.
  */
-export const NONE = "none"
+export const NONE = "__none__"

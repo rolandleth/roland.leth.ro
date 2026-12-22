@@ -2,8 +2,8 @@ import { getSiteUrl } from "@/lib/auth/env"
 import type { MetadataRoute } from "next"
 
 export default async function robots(): Promise<MetadataRoute.Robots> {
-	// Canonical origin, resolved from forwarded headers the same way `sitemap.ts`
-	// and the Atom feed do, so the `Sitemap:` line always points at the live host.
+	// The canonical origin from the environment, as in `sitemap.ts` and the Atom
+	// feed, so a preview deploy still names the live site's sitemap.
 	const base = getSiteUrl()
 
 	// One allow-all rule, by design. The project landing pages are the apps'
@@ -20,7 +20,7 @@ export default async function robots(): Promise<MetadataRoute.Robots> {
 	// edge (Vercel / Cloudflare), not here.
 	//
 	// `/api/` is the only disallowed path — internal endpoints, not content. The
-	// public RSS feed lives under `/api/feed/` (the `/feed` URL 301s into it), so
+	// public RSS feed lives under `/api/feed/` (the `/feed` URL redirects to it), so
 	// it's re-allowed; the longer `Allow` wins over the shorter `Disallow` for
 	// those paths in every major crawler. Admin and auth routes are deliberately
 	// NOT listed: auth already blocks crawlers, and naming a path in robots.txt
@@ -34,12 +34,16 @@ export default async function robots(): Promise<MetadataRoute.Robots> {
 				disallow: "/api/",
 			},
 			{
-				// `$`-anchored so this stays an exact-path block: a bare `/life`
+				// A crawler reads only the group that names it, so `/api/` is repeated
+				// here: the `*` rule above doesn't reach CCBot. The life posts are
+				// under `/blog/life/`; `/life` only redirects there.
+				//
+				// `$`-anchored so these stay exact-path blocks: a bare `/life`
 				// disallow is a *prefix* match that would also hide a future
 				// `/lifestyle` (and `/about-team`, etc.). CCBot honors the `$`
 				// end-anchor like the other major crawlers.
 				userAgent: "CCBot",
-				disallow: ["/about$", "/life$"],
+				disallow: ["/api/", "/about$", "/life$", "/blog/life$", "/blog/life/"],
 			},
 		],
 		sitemap: `${base}/sitemap.xml`,

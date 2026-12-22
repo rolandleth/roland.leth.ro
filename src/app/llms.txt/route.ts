@@ -5,6 +5,7 @@ import { getGuidesOverview } from "@/lib/db/guides"
 import { getRecentPosts } from "@/lib/db/posts"
 import { getProjectsGalleryCached } from "@/lib/db/projects"
 import { SECTION_DESCRIPTIONS } from "@/lib/db/sections"
+import { postPath } from "@/lib/utils/pagination"
 import type { GuidesOverview } from "@/lib/db/guides"
 import type { RecentPost } from "@/lib/db/posts"
 import type { ProjectGalleryItem } from "@/lib/db/projects"
@@ -139,11 +140,7 @@ function postsSection(base: string, posts: RecentPost[]): string {
 	}
 
 	const lines = posts.map((post) =>
-		linkLine(
-			post.title,
-			`${base}/blog/${post.section}/${post.slug}`,
-			post.description
-		)
+		linkLine(post.title, `${base}${postPath(post)}`, post.description)
 	)
 
 	return `## Posts

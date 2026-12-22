@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react"
+import { render, screen, waitFor } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 import { setupUser } from "@/test/user"
 import ExpandableSearch from "./ExpandableSearch"
@@ -70,6 +70,19 @@ describe("ExpandableSearch", () => {
 		// + useClickOutside can produce a follow-up mousedown that fires onClose
 		// again as the form unmounts. We only care that the close path fired.
 		expect(onClose).toHaveBeenCalled()
+	})
+
+	it("returns focus to the search button after Escape", async () => {
+		render(<ExpandableSearch placeholder="Search posts…" onSubmit={vi.fn()} />)
+		await user.click(screen.getByRole("button", { name: /search/i }))
+		await user.type(
+			await screen.findByRole("searchbox", { name: "Search posts…" }),
+			"{Escape}"
+		)
+
+		await waitFor(() =>
+			expect(screen.getByRole("button", { name: "Search" })).toHaveFocus()
+		)
 	})
 
 	it("submits the trimmed value through onSubmit on Enter", async () => {

@@ -10,16 +10,16 @@ import type { IsoDay } from "@/lib/utils/format"
  * Change a page's date here when its text changes, in the same commit.
  */
 export const LEGAL_PAGE_LAST_UPDATED = {
-	"/privacy": "2026-10-19",
+	"/privacy": "2026-12-22",
 	"/privacy/continuum": "2026-05-30",
 	"/privacy/continuum/dpia": "2026-06-08",
 	"/privacy/continuum/responsible-use": "2026-06-10",
 	"/privacy/digest": "2026-11-17",
-	"/privacy/reckon": "2026-10-28",
+	"/privacy/reckon": "2026-12-22",
 	"/privacy/weekly-gym": "2026-12-17",
 	"/terms/continuum": "2026-10-29",
-	"/terms/digest": "2026-10-29",
-	"/terms/weekly-gym": "2026-11-15",
+	"/terms/digest": "2026-12-22",
+	"/terms/weekly-gym": "2026-12-22",
 } as const satisfies Record<string, IsoDay>
 
 export type LegalPagePath = keyof typeof LEGAL_PAGE_LAST_UPDATED
