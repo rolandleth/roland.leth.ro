@@ -9,12 +9,36 @@ import type { BoundedWrapperCache } from "@/lib/db/boundedCache"
  * a post's detail page kept serving a cached `null` written before the row
  * existed). Costs one DB hit per request for a nonexistent slug, which
  * `createBoundedWrapperCache` already keeps bounded on the wrapper side.
+ *
+ * The throw only reaches the lookup when nothing is stored for the key. Over a
+ * stale entry `unstable_cache` catches it and returns the old row, so a page
+ * that goes away has to be expired: see `detailRevalidationProfile`.
  */
 export class CacheMissError extends Error {
 	constructor() {
 		super("cache miss")
 		this.name = "CacheMissError"
 	}
+}
+
+/**
+ * The `revalidateTag` profile for one detail page's own tag.
+ *
+ * A published page gets `"max"`, which marks it stale. The next visit rebuilds
+ * it, and if the database fails right then, the old copy stays up.
+ *
+ * A page that is gone can't use that. Its rebuild finds no row and throws
+ * `CacheMissError`, which looks like the same failure, so the removed page would
+ * stay public. `{ expire: 0 }` drops the entry, and the lookup gives a 404.
+ *
+ * Every single-page bust goes through here with the row's current state, because
+ * the last bust of a tag wins: `"max"` moves its expiry a year out, so it would
+ * undo an `{ expire: 0 }` that no visit has acted on yet.
+ */
+export function detailRevalidationProfile(
+	isPublished: boolean
+): "max" | { expire: number } {
+	return isPublished ? "max" : { expire: 0 }
 }
 
 /**
@@ -72,8 +96,8 @@ export function wrapNullableDetail<T>(
 
 				if (row == null) {
 					// Thrown, not returned: `unstable_cache` stores only fulfilled
-					// results, so a miss is never pinned into the durable cache and a
-					// 404 heals on the next request. See `CacheMissError`.
+					// results, so a miss is never pinned into the durable cache. See
+					// `CacheMissError`, also for what it does over a stale entry.
 					throw new CacheMissError()
 				}
 

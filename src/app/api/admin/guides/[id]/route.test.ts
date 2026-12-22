@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { isPrismaNotFound, isPrismaUniqueConstraint, prisma } from "@/lib/db/db"
 import { revalidateTopicsById } from "@/lib/db/guideRevalidation"
-import { revalidateGuide } from "@/lib/db/guides"
+import { expireGuide, revalidateGuide } from "@/lib/db/guides"
 import {
 	describeGuideRefProblem,
 	findSlugOwner,
@@ -22,7 +22,10 @@ vi.mock("@/lib/db/db", () => ({
 	isPrismaNotFound: vi.fn().mockReturnValue(false),
 }))
 
-vi.mock("@/lib/db/guides", () => ({ revalidateGuide: vi.fn() }))
+vi.mock("@/lib/db/guides", () => ({
+	expireGuide: vi.fn(),
+	revalidateGuide: vi.fn(),
+}))
 
 vi.mock("@/lib/db/guideRevalidation", () => ({ revalidateTopicsById: vi.fn() }))
 
@@ -199,7 +202,7 @@ describe("PUT /api/admin/guides/[id]", () => {
 		expect(data.publishedAt).toBeInstanceOf(Date)
 	})
 
-	it("busts both the old and new URL on a rename", async () => {
+	it("refreshes the new URL and drops the old one on a rename", async () => {
 		vi.mocked(prisma.guide.update).mockResolvedValue({
 			...existing,
 			slug: "new-slug",
@@ -207,10 +210,16 @@ describe("PUT /api/admin/guides/[id]", () => {
 
 		await PUT(makeRequest({ slug: "new-slug" }), paramsFor("1"))
 
-		expect(revalidateGuide).toHaveBeenCalledWith("new-slug")
 		expect(revalidateGuide).toHaveBeenCalledWith(
-			"how-to-keep-a-decision-journal"
+			expect.objectContaining({ slug: "new-slug", published: true })
 		)
+		expect(expireGuide).toHaveBeenCalledWith("how-to-keep-a-decision-journal")
+	})
+
+	it("drops no page when the slug is unchanged", async () => {
+		await PUT(makeRequest({ title: "New title" }), paramsFor("1"))
+
+		expect(expireGuide).not.toHaveBeenCalled()
 	})
 
 	it("busts both hubs when a guide moves between topics", async () => {
@@ -241,7 +250,7 @@ describe("PUT /api/admin/guides/[id]", () => {
 // #region DELETE
 
 describe("DELETE /api/admin/guides/[id]", () => {
-	it("returns 204 and busts the guide's page and hub", async () => {
+	it("returns 204, drops the guide's page and busts its hub", async () => {
 		vi.mocked(prisma.guide.delete).mockResolvedValue(existing)
 
 		const response = await DELETE(
@@ -250,9 +259,7 @@ describe("DELETE /api/admin/guides/[id]", () => {
 		)
 
 		expect(response.status).toBe(204)
-		expect(revalidateGuide).toHaveBeenCalledWith(
-			"how-to-keep-a-decision-journal"
-		)
+		expect(expireGuide).toHaveBeenCalledWith("how-to-keep-a-decision-journal")
 		expect(revalidateTopicsById).toHaveBeenCalledWith([7])
 	})
 

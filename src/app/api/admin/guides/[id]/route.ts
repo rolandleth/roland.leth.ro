@@ -11,7 +11,7 @@ import { guideUpdateSchema } from "@/lib/api/schemas"
 import { isPrismaUniqueConstraint, prisma } from "@/lib/db/db"
 import { resolvePublishedAt } from "@/lib/db/guideMappers"
 import { revalidateTopicsById } from "@/lib/db/guideRevalidation"
-import { revalidateGuide } from "@/lib/db/guides"
+import { expireGuide, revalidateGuide } from "@/lib/db/guides"
 import {
 	describeGuideRefProblem,
 	findSlugOwner,
@@ -153,14 +153,14 @@ export async function PUT(
 			},
 		})
 
-		revalidateGuide(guide.slug)
+		revalidateGuide(guide)
 
-		// A rename leaves the old URL cached under its own tag; bust it too, or the
+		// A rename leaves the old URL cached under its own tag; drop it too, or the
 		// previous slug keeps serving until something else evicts it.
 		const isRenamed = existing.slug !== guide.slug
 
 		if (isRenamed) {
-			revalidateGuide(existing.slug)
+			expireGuide(existing.slug)
 		}
 
 		// Both hubs on a move; the same one twice is deduped inside.
@@ -218,7 +218,7 @@ export async function DELETE(
 	try {
 		const deleted = await prisma.guide.delete({ where: { id } })
 
-		revalidateGuide(deleted.slug)
+		expireGuide(deleted.slug)
 		await revalidateTopicsById([deleted.topicId])
 
 		auditLog(DELETE_TAG, {

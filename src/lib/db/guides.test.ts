@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { prisma } from "@/lib/db/db"
 import {
 	allGuides,
+	expireGuide,
+	expireGuideTopic,
 	findGuidesBecameLive,
 	getGuideBySlug,
 	getGuideTopicBySlug,
@@ -680,7 +682,10 @@ describe("revalidateGuides", () => {
 
 describe("revalidateGuide", () => {
 	it("busts the guide's own page plus the aggregates", () => {
-		revalidateGuide("how-to-keep-a-decision-journal")
+		revalidateGuide({
+			slug: "how-to-keep-a-decision-journal",
+			published: true,
+		})
 
 		expect(revalidateTag).toHaveBeenCalledWith(
 			"guide-detail-how-to-keep-a-decision-journal",
@@ -689,10 +694,32 @@ describe("revalidateGuide", () => {
 		expect(revalidateTag).toHaveBeenCalledWith("guides", "max")
 	})
 
-	it("leaves sibling guide pages alone", () => {
-		revalidateGuide("one-guide")
+	it("drops an unpublished guide's page at once, but not the aggregates", () => {
+		revalidateGuide({ slug: "one-guide", published: false })
 
-		expect(revalidateTag).not.toHaveBeenCalledWith("guide-pages", "max")
+		expect(revalidateTag).toHaveBeenCalledWith("guide-detail-one-guide", {
+			expire: 0,
+		})
+		expect(revalidateTag).toHaveBeenCalledWith("guides", "max")
+	})
+
+	it("leaves sibling guide pages alone", () => {
+		revalidateGuide({ slug: "one-guide", published: true })
+
+		expect(
+			vi.mocked(revalidateTag).mock.calls.map(([tag]) => tag)
+		).not.toContain("guide-pages")
+	})
+})
+
+describe("expireGuide", () => {
+	it("drops the guide's page at once and refreshes the aggregates", () => {
+		expireGuide("one-guide")
+
+		expect(revalidateTag).toHaveBeenCalledWith("guide-detail-one-guide", {
+			expire: 0,
+		})
+		expect(revalidateTag).toHaveBeenCalledWith("guides", "max")
 	})
 })
 
@@ -700,7 +727,10 @@ describe("revalidateGuideTopic", () => {
 	// Each guide renders the parent link, which appears/disappears with the
 	// topic's publish state — so they can't be left stale.
 	it("busts the hub, every guide in it, and the aggregates", () => {
-		revalidateGuideTopic("making-better-decisions", ["guide-a", "guide-b"])
+		revalidateGuideTopic({ slug: "making-better-decisions", published: true }, [
+			{ slug: "guide-a", published: true },
+			{ slug: "guide-b", published: true },
+		])
 
 		expect(revalidateTag).toHaveBeenCalledWith(
 			"guide-topic-making-better-decisions",
@@ -711,10 +741,44 @@ describe("revalidateGuideTopic", () => {
 		expect(revalidateTag).toHaveBeenCalledWith("guides", "max")
 	})
 
+	// Its guides stay public without a hub, so only the hub is dropped.
+	it("drops an unpublished hub at once and keeps its guides' old copies", () => {
+		revalidateGuideTopic({ slug: "hidden-topic", published: false }, [
+			{ slug: "guide-a", published: true },
+		])
+
+		expect(revalidateTag).toHaveBeenCalledWith("guide-topic-hidden-topic", {
+			expire: 0,
+		})
+		expect(revalidateTag).toHaveBeenCalledWith("guide-detail-guide-a", "max")
+	})
+
+	it("drops an unpublished guide in a published hub at once", () => {
+		revalidateGuideTopic({ slug: "some-topic", published: true }, [
+			{ slug: "guide-a", published: false },
+		])
+
+		expect(revalidateTag).toHaveBeenCalledWith("guide-topic-some-topic", "max")
+		expect(revalidateTag).toHaveBeenCalledWith("guide-detail-guide-a", {
+			expire: 0,
+		})
+	})
+
 	it("handles a topic with no guides", () => {
-		revalidateGuideTopic("empty-topic")
+		revalidateGuideTopic({ slug: "empty-topic", published: true })
 
 		expect(revalidateTag).toHaveBeenCalledWith("guide-topic-empty-topic", "max")
+		expect(revalidateTag).toHaveBeenCalledWith("guides", "max")
+	})
+})
+
+describe("expireGuideTopic", () => {
+	it("drops the hub at once and refreshes the aggregates", () => {
+		expireGuideTopic("some-topic")
+
+		expect(revalidateTag).toHaveBeenCalledWith("guide-topic-some-topic", {
+			expire: 0,
+		})
 		expect(revalidateTag).toHaveBeenCalledWith("guides", "max")
 	})
 })
@@ -725,7 +789,7 @@ describe("guide vs topic tag namespaces", () => {
 	// `foo` must bust different tags — with a bare `guide-${slug}` guide tag both
 	// would be `guide-topic-foo` and one bust would silently clobber the other.
 	it("keeps a guide slugged 'topic-foo' distinct from a topic slugged 'foo'", () => {
-		revalidateGuide("topic-foo")
+		revalidateGuide({ slug: "topic-foo", published: true })
 		const guideDetailTag = vi
 			.mocked(revalidateTag)
 			.mock.calls.map((call) => call[0])
@@ -733,7 +797,7 @@ describe("guide vs topic tag namespaces", () => {
 
 		vi.mocked(revalidateTag).mockClear()
 
-		revalidateGuideTopic("foo")
+		revalidateGuideTopic({ slug: "foo", published: true })
 		const topicDetailTag = vi
 			.mocked(revalidateTag)
 			.mock.calls.map((call) => call[0])

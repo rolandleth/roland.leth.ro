@@ -112,7 +112,12 @@ describe("POST /api/admin/guide-topics", () => {
 
 		await POST(makeRequest(validPayload))
 
-		expect(revalidateGuideTopic).toHaveBeenCalledWith("making-better-decisions")
+		expect(revalidateGuideTopic).toHaveBeenCalledWith(
+			expect.objectContaining({
+				slug: "making-better-decisions",
+				published: true,
+			})
+		)
 	})
 
 	it("defaults to published", async () => {

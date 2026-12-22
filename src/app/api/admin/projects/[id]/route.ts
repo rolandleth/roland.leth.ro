@@ -12,6 +12,7 @@ import { requireAdmin } from "@/lib/api/requireAdmin"
 import { projectUpdateSchema } from "@/lib/api/schemas"
 import { prisma } from "@/lib/db/db"
 import {
+	expireProject,
 	projectInclude,
 	revalidateProject,
 	toFaqCreate,
@@ -257,7 +258,7 @@ export async function DELETE(
 		}
 
 		const deleted = outcome.project
-		revalidateProject(deleted.slug)
+		expireProject(deleted.slug)
 		// Audit trail — deletions are the highest-stakes admin write.
 		auditLog("[api:admin:projects:DELETE]", {
 			id,

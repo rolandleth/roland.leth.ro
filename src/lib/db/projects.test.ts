@@ -10,6 +10,7 @@ import {
 } from "@/generated/prisma/enums"
 import { prisma } from "@/lib/db/db"
 import {
+	expireProject,
 	getAllProjects,
 	getProjectBySlug,
 	getProjectsForAdmin,
@@ -1009,6 +1010,16 @@ describe("revalidateProject", () => {
 			"project-my-app",
 			"max"
 		)
+	})
+})
+
+describe("expireProject", () => {
+	it("drops the project's page at once and refreshes the lists", () => {
+		expireProject("my-app")
+		expect(vi.mocked(revalidateTag)).toHaveBeenCalledWith("projects", "max")
+		expect(vi.mocked(revalidateTag)).toHaveBeenCalledWith("project-my-app", {
+			expire: 0,
+		})
 	})
 })
 

@@ -4,7 +4,7 @@ import {
 	isPrismaNotFound,
 	prisma,
 } from "@/lib/db/db"
-import { revalidateGuideTopic } from "@/lib/db/guides"
+import { expireGuideTopic, revalidateGuideTopic } from "@/lib/db/guides"
 import {
 	describeTopicRefProblem,
 	findSlugOwner,
@@ -34,7 +34,10 @@ vi.mock("@/lib/db/db", () => ({
 	isPrismaNotFound: vi.fn().mockReturnValue(false),
 }))
 
-vi.mock("@/lib/db/guides", () => ({ revalidateGuideTopic: vi.fn() }))
+vi.mock("@/lib/db/guides", () => ({
+	expireGuideTopic: vi.fn(),
+	revalidateGuideTopic: vi.fn(),
+}))
 
 vi.mock("@/lib/db/guideValidation", () => ({
 	findSlugOwner: vi.fn(),
@@ -77,8 +80,8 @@ beforeEach(() => {
 	tx.guideTopic.findUnique.mockResolvedValue(existing)
 	tx.guideTopic.update.mockResolvedValue(updated)
 	tx.guide.findMany.mockResolvedValue([
-		{ slug: "guide-a" },
-		{ slug: "guide-b" },
+		{ slug: "guide-a", published: true },
+		{ slug: "guide-b", published: false },
 	])
 	vi.mocked(prisma.$transaction).mockImplementation(async (callback: unknown) =>
 		(callback as (t: typeof tx) => Promise<unknown>)(tx)
@@ -120,22 +123,36 @@ describe("PUT /api/admin/guide-topics/[id]", () => {
 	it("busts the hub and every guide's parent link", async () => {
 		await PUT(makeRequest({ title: "New title" }), paramsFor("1"))
 
+		// Each guide's publish state goes along: a hidden one must stay gone.
 		expect(revalidateGuideTopic).toHaveBeenCalledWith(
-			"making-better-decisions",
-			["guide-a", "guide-b"]
+			expect.objectContaining({
+				slug: "making-better-decisions",
+				published: true,
+			}),
+			[
+				{ slug: "guide-a", published: true },
+				{ slug: "guide-b", published: false },
+			]
 		)
+		expect(tx.guide.findMany.mock.calls[0][0]).toMatchObject({
+			select: { slug: true, published: true },
+		})
+		expect(expireGuideTopic).not.toHaveBeenCalled()
 	})
 
-	it("busts the old hub URL too on a rename", async () => {
+	it("refreshes the new hub URL and drops the old one on a rename", async () => {
 		tx.guideTopic.update.mockResolvedValue({ ...updated, slug: "new-slug" })
 
 		await PUT(makeRequest({ slug: "new-slug" }), paramsFor("1"))
 
-		expect(revalidateGuideTopic).toHaveBeenCalledWith("new-slug", [
-			"guide-a",
-			"guide-b",
-		])
-		expect(revalidateGuideTopic).toHaveBeenCalledWith("making-better-decisions")
+		expect(revalidateGuideTopic).toHaveBeenCalledWith(
+			expect.objectContaining({ slug: "new-slug", published: true }),
+			[
+				{ slug: "guide-a", published: true },
+				{ slug: "guide-b", published: false },
+			]
+		)
+		expect(expireGuideTopic).toHaveBeenCalledWith("making-better-decisions")
 	})
 
 	// The invariant is enforced on every guide write, so a topic changing project
@@ -183,7 +200,7 @@ describe("PUT /api/admin/guide-topics/[id]", () => {
 // #region DELETE
 
 describe("DELETE /api/admin/guide-topics/[id]", () => {
-	it("returns 204 and busts the hub on success", async () => {
+	it("returns 204 and drops the hub on success", async () => {
 		vi.mocked(prisma.guideTopic.delete).mockResolvedValue(updated)
 
 		const response = await DELETE(
@@ -192,7 +209,7 @@ describe("DELETE /api/admin/guide-topics/[id]", () => {
 		)
 
 		expect(response.status).toBe(204)
-		expect(revalidateGuideTopic).toHaveBeenCalledWith("making-better-decisions")
+		expect(expireGuideTopic).toHaveBeenCalledWith("making-better-decisions")
 	})
 
 	// `Restrict` is the designed behaviour — surface it as an actionable 409, not

@@ -62,7 +62,7 @@ export async function POST(request: Request): Promise<NextResponse> {
 		})
 
 		// A brand-new topic has no guides, so there are no parent links to bust.
-		revalidateGuideTopic(topic.slug)
+		revalidateGuideTopic(topic)
 
 		auditLog(TAG, {
 			id: topic.id,

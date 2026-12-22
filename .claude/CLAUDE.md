@@ -366,6 +366,9 @@ regenerate has the same effect as the scheduled run**. Three ways, narrowest fir
    same. Saving a *different* post does not: `revalidatePost` busts only the
    saved post's own detail tag, so the due post's page keeps the 404 it pinned
    while it was future-dated, even where the regenerated lists now link to it.
+   A page named in the panel is dropped at once, so naming one that was deleted
+   or unpublished clears it; the "All" buttons only mark pages stale, and a
+   removed page can survive them (`detailRevalidationProfile` has the reason).
 3. Purge the cache or redeploy from the Vercel dashboard. Works, but drops every
    unrelated cached page too, so the whole site cold-renders on next hit.
 

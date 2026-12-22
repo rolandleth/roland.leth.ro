@@ -4,7 +4,11 @@ import {
 	revalidateGuideSlugs,
 	revalidateTopicsById,
 } from "@/lib/db/guideRevalidation"
-import { revalidateGuide, revalidateGuideTopic } from "@/lib/db/guides"
+import {
+	expireGuide,
+	expireGuideTopic,
+	revalidateGuideTopic,
+} from "@/lib/db/guides"
 
 vi.mock("@/lib/db/db", () => ({
 	prisma: {
@@ -14,7 +18,8 @@ vi.mock("@/lib/db/db", () => ({
 }))
 
 vi.mock("@/lib/db/guides", () => ({
-	revalidateGuide: vi.fn(),
+	expireGuide: vi.fn(),
+	expireGuideTopic: vi.fn(),
 	revalidateGuideTopic: vi.fn(),
 }))
 
@@ -25,14 +30,24 @@ beforeEach(() => {
 describe("revalidateTopicsById", () => {
 	it("busts the hub of each named topic and returns the count", async () => {
 		vi.mocked(prisma.guideTopic.findMany).mockResolvedValue([
-			{ slug: "topic-a" },
-			{ slug: "topic-b" },
+			{ slug: "topic-a", published: true },
+			{ slug: "topic-b", published: false },
 		] as never)
 
 		const busted = await revalidateTopicsById([1, 2])
 
-		expect(revalidateGuideTopic).toHaveBeenCalledWith("topic-a")
-		expect(revalidateGuideTopic).toHaveBeenCalledWith("topic-b")
+		// The publish state goes along: an unpublished hub must stay gone.
+		expect(revalidateGuideTopic).toHaveBeenCalledWith({
+			slug: "topic-a",
+			published: true,
+		})
+		expect(revalidateGuideTopic).toHaveBeenCalledWith({
+			slug: "topic-b",
+			published: false,
+		})
+		expect(
+			vi.mocked(prisma.guideTopic.findMany).mock.calls[0][0]
+		).toMatchObject({ select: { slug: true, published: true } })
 		expect(busted).toBe(2)
 	})
 
@@ -96,15 +111,15 @@ describe("revalidateTopicsById", () => {
 })
 
 describe("revalidateGuideSlugs", () => {
-	it("busts each slug as both a guide and a topic tag", async () => {
+	it("drops each slug as both a guide and a topic page", async () => {
 		vi.mocked(prisma.guide.findMany).mockResolvedValue([] as never)
 
 		await revalidateGuideSlugs(["decision-journal", "making-better-decisions"])
 
-		expect(revalidateGuide).toHaveBeenCalledWith("decision-journal")
-		expect(revalidateGuideTopic).toHaveBeenCalledWith("decision-journal")
-		expect(revalidateGuide).toHaveBeenCalledWith("making-better-decisions")
-		expect(revalidateGuideTopic).toHaveBeenCalledWith("making-better-decisions")
+		expect(expireGuide).toHaveBeenCalledWith("decision-journal")
+		expect(expireGuideTopic).toHaveBeenCalledWith("decision-journal")
+		expect(expireGuide).toHaveBeenCalledWith("making-better-decisions")
+		expect(expireGuideTopic).toHaveBeenCalledWith("making-better-decisions")
 	})
 
 	// A guide's parent hub lists its title/summary, so a script edit to the guide
@@ -114,7 +129,7 @@ describe("revalidateGuideSlugs", () => {
 			{ slug: "decision-journal", topicId: 7 },
 		] as never)
 		vi.mocked(prisma.guideTopic.findMany).mockResolvedValue([
-			{ slug: "making-better-decisions" },
+			{ slug: "making-better-decisions", published: true },
 		] as never)
 
 		const matched = await revalidateGuideSlugs(["decision-journal"])
@@ -122,7 +137,10 @@ describe("revalidateGuideSlugs", () => {
 		expect(
 			vi.mocked(prisma.guideTopic.findMany).mock.calls[0][0]
 		).toMatchObject({ where: { id: { in: [7] } } })
-		expect(revalidateGuideTopic).toHaveBeenCalledWith("making-better-decisions")
+		expect(revalidateGuideTopic).toHaveBeenCalledWith({
+			slug: "making-better-decisions",
+			published: true,
+		})
 		expect(matched).toEqual(["decision-journal"])
 	})
 

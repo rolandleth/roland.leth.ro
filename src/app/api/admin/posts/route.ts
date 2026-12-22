@@ -56,7 +56,7 @@ export async function POST(request: Request): Promise<NextResponse> {
 			},
 		})
 
-		revalidatePost(post.section, post.slug)
+		revalidatePost(post)
 		// Audit trail. Vercel Hobby retains runtime logs ~1h, but the structured
 		// payload makes it greppable while it's live and is the only signal that
 		// answers "did someone create a post at 3am" until external aggregation lands.

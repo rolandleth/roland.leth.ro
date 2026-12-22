@@ -13,7 +13,7 @@ import {
 	isPrismaUniqueConstraint,
 	prisma,
 } from "@/lib/db/db"
-import { revalidateGuideTopic } from "@/lib/db/guides"
+import { expireGuideTopic, revalidateGuideTopic } from "@/lib/db/guides"
 import {
 	describeTopicRefProblem,
 	findSlugOwner,
@@ -162,13 +162,13 @@ export async function PUT(
 
 			const guides = await tx.guide.findMany({
 				where: { topicId: id },
-				select: { slug: true },
+				select: { slug: true, published: true },
 			})
 
 			return {
 				topic,
 				previousSlug: existing.slug,
-				guideSlugs: guides.map((guide) => guide.slug),
+				guides,
 				isProjectChanged,
 			}
 		})
@@ -177,7 +177,7 @@ export async function PUT(
 			return NextResponse.json({ error: "Not found" }, { status: 404 })
 		}
 
-		const { topic, previousSlug, guideSlugs, isProjectChanged } = result
+		const { topic, previousSlug, guides, isProjectChanged } = result
 
 		if (isProjectChanged) {
 			// The cascade rewrote rows the admin didn't name; leave a breadcrumb so
@@ -186,19 +186,19 @@ export async function PUT(
 			console.info(`${PUT_TAG} cascaded projectSlug to guides`, {
 				topicSlug: topic.slug,
 				projectSlug: topic.projectSlug,
-				guideCount: guideSlugs.length,
+				guideCount: guides.length,
 			})
 		}
 
 		// Each guide renders the parent link, which appears/disappears with the
 		// topic's publish state and shows its title — so they ride along.
-		revalidateGuideTopic(topic.slug, guideSlugs)
+		revalidateGuideTopic(topic, guides)
 
 		const isRenamed = previousSlug !== topic.slug
 
 		if (isRenamed) {
 			// The old hub URL stays cached under its own tag otherwise.
-			revalidateGuideTopic(previousSlug)
+			expireGuideTopic(previousSlug)
 		}
 
 		auditLog(PUT_TAG, {
@@ -253,7 +253,7 @@ export async function DELETE(
 	try {
 		const deleted = await prisma.guideTopic.delete({ where: { id } })
 
-		revalidateGuideTopic(deleted.slug)
+		expireGuideTopic(deleted.slug)
 
 		auditLog(DELETE_TAG, {
 			id,

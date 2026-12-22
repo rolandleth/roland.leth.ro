@@ -1,5 +1,9 @@
 import { prisma } from "@/lib/db/db"
-import { revalidateGuide, revalidateGuideTopic } from "@/lib/db/guides"
+import {
+	expireGuide,
+	expireGuideTopic,
+	revalidateGuideTopic,
+} from "@/lib/db/guides"
 
 /**
  * Busts the hub pages of the given topics, looked up by id.
@@ -33,11 +37,11 @@ export async function revalidateTopicsById(
 
 	const topics = await prisma.guideTopic.findMany({
 		where: { id: { in: ids } },
-		select: { slug: true },
+		select: { slug: true, published: true },
 	})
 
 	for (const topic of topics) {
-		revalidateGuideTopic(topic.slug)
+		revalidateGuideTopic(topic)
 	}
 
 	if (topics.length < ids.length) {
@@ -62,6 +66,9 @@ export async function revalidateTopicsById(
  * equivalent of the `revalidateTopicsById` call the admin write routes make,
  * which have the `topicId` in hand and the panel does not.
  *
+ * The named pages are expired, not marked stale, so naming one that was removed
+ * clears it. A parent hub that wasn't named is refreshed like after any edit.
+ *
  * Returns the slugs that matched a guide row, so the caller (and tests) can see
  * how many parent hubs were resolvable — an unmatched slug (a typo, or a topic
  * slug) resolves no parent.
@@ -70,8 +77,8 @@ export async function revalidateGuideSlugs(
 	slugs: readonly string[]
 ): Promise<string[]> {
 	for (const slug of slugs) {
-		revalidateGuide(slug)
-		revalidateGuideTopic(slug)
+		expireGuide(slug)
+		expireGuideTopic(slug)
 	}
 
 	const guides = await prisma.guide.findMany({

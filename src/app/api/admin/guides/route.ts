@@ -72,7 +72,7 @@ export async function POST(request: Request): Promise<NextResponse> {
 			},
 		})
 
-		revalidateGuide(guide.slug)
+		revalidateGuide(guide)
 		// A new guide changes its hub's list, so the hub page has to go too.
 		await revalidateTopicsById([topicId])
 

@@ -192,7 +192,10 @@ describe("POST /api/admin/guides", () => {
 		await POST(makeRequest({ ...validPayload, topicId: 7 }))
 
 		expect(revalidateGuide).toHaveBeenCalledWith(
-			"how-to-keep-a-decision-journal"
+			expect.objectContaining({
+				slug: "how-to-keep-a-decision-journal",
+				published: true,
+			})
 		)
 		expect(revalidateTopicsById).toHaveBeenCalledWith([7])
 	})
