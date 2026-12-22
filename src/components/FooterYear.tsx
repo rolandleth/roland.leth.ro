@@ -1,13 +1,33 @@
 "use client"
 
+import { useSyncExternalStore } from "react"
+
+interface Props {
+	/**
+	 * The year the page was rendered in. `Footer` passes it, so it travels with
+	 * the page and hydration sees the same text the HTML holds.
+	 */
+	renderedYear: number
+}
+
 /**
- * Tiny client island that owns just the copyright year. Lets `Footer` stay a
- * server component while still self-correcting on year boundaries — the lazy
- * initializer runs on the server (for SSR HTML) and again on hydration (for
- * the visitor's clock). If a stale cache served an older year,
- * `suppressHydrationWarning` lets React keep the fresh client value silently
- * instead of treating the mismatch as a bug.
+ * The copyright year. Lets `Footer` stay a server component while a page
+ * prerendered in one year still shows the next one to its visitors.
+ *
+ * Hydrates with `renderedYear`, then React re-renders with the visitor's own
+ * year if it differs. `suppressHydrationWarning` can't do that: it only hides
+ * the mismatch, and React keeps the text from the HTML.
  */
-export default function FooterYear() {
-	return <span suppressHydrationWarning>{new Date().getFullYear()}</span>
+export default function FooterYear({ renderedYear }: Props) {
+	return useSyncExternalStore(
+		subscribe,
+		() => new Date().getFullYear(),
+		() => renderedYear
+	)
+}
+
+// Nothing announces a new year, so there is nothing to listen to: a tab left
+// open over New Year catches up on its next render.
+function subscribe() {
+	return () => {}
 }
