@@ -1,14 +1,16 @@
-# Rolling History — last 30 days (through 2026-12-07)
+# Rolling History — last 30 days (through 2026-12-22)
 
 ## Themes
 
-- **Vercel Schedules replaces Cron Jobs** — Hobby's Cron Jobs ran at most once a day, stranding scheduled posts up to ~25h; both `/api/cron` routes moved to Vercel Schedules (hourly for `revalidate-scheduled`, daily for `ping`), `WINDOW_HOURS` cut 50→4 to match the new 15-minute jitter (2× interval for a missed run, plus jitter, plus 1h DST), and comments reworded to be cadence-agnostic so a future cadence change can't make them wrong. Rejected a 15-minute cadence (~58% of the beta run cap, unneeded precision) and private function targets (a new `@vercel/schedules` dependency). Rollout is unverified at window's end — confirming the schedules exist and run on Vercel after deploy is still open. [source](dev-journal/2026-11-10.md)
+- **Full codebase review and its first five fixes** — `code-reviews/codebase-2026-12-22.md` found 1 High and 14 Medium issues, code only (the live site and the writing were out of scope). The High one and four Medium ones were fixed the same day and merged into `release`, tested with fakes only and not checked in a browser or on Vercel. [source](dev-journal/2026-12-22.md)
+- **Removed pages and the Next data cache** — `revalidateTag(tag, "max")` marks an entry stale; when the rebuild finds no row and throws, `unstable_cache` returns the old value, so deleted and unpublished pages stayed up. Removals, moves and pages named in the Revalidate panel now use `{ expire: 0 }`; ordinary edits keep `"max"`, so a database error still shows the old copy. Rejected: expiring on every save, and a cached "missing" marker. `nextCacheMemoFactory` had no stale state and hid the bug; it now follows Next's rules, including that a later `"max"` undoes an `{ expire: 0 }` no read has acted on. [source](dev-journal/2026-12-22.md)
+- **One Blob store for development and production** — the import sweeps, admin deletes and `blob:prune-uploads` trusted whichever database was connected, so a local run could delete images production uses. `isLocalDatabaseUrl` (`src/lib/db/databaseUrl.ts`) now stops every delete while the database is on this machine, and an unset or unreadable `DATABASE_URL` counts as local. Rejected: naming the production database in a setting, and a separate development store. [source](dev-journal/2026-12-22.md)
 
 ## Timeline
 
-- **2026-11-10** — `vercel.json`: `crons` key replaced by `schedules` (`ping` daily, `revalidate-scheduled` hourly, both `requestMethod: "GET"`); `windowInvariant.test.ts` updated to parse hourly expressions with 15-minute jitter and assert no leftover `crons` key. [source](dev-journal/2026-11-10.md)
-- **2026-11-10** — `prisma generate` rerun after schema comment edits, which also caught up an older `palette` comment that had never been regenerated. [source](dev-journal/2026-11-10.md)
-- **2026-11-10** — Learned: Vercel path schedules default to POST (Cron Jobs were GET-only), so a schedule without explicit `requestMethod: "GET"` 405s a GET-only route handler on every run. [source](dev-journal/2026-11-10.md)
-- **2026-11-10** — Learned: the checked-in Prisma client (`src/generated/prisma/internal/class.ts`) embeds `schema.prisma` text verbatim, comments included, and the build doesn't run `prisma generate` — a comment-only schema edit drifts rather than breaks, until the next regenerate. [source](dev-journal/2026-11-10.md)
+- **2026-12-22** — `?page=1` redirect loop fixed: the query rule in `legacyRoutes.ts` matches page 2 onward, and the test that pinned the old rule order is gone. [source](dev-journal/2026-12-22.md)
+- **2026-12-22** — Footer year follows the visitor's clock: production React doesn't patch text under a suppressed hydration mismatch, so prerendered pages would have shown 2026 into January. [source](dev-journal/2026-12-22.md)
+- **2026-12-22** — `HashHistorySync` in the root layout makes Back work after an in-page hash link, because Next's router ignores the history entries plain hash anchors create. [source](dev-journal/2026-12-22.md)
+- **2026-12-22** — Learned: Vitest reads `--silent src/…` as the flag's value (`--silent=true` works), and the test environment's `DATABASE_URL` is local, so a test that expects a Blob delete stubs a remote one. [source](dev-journal/2026-12-22.md)
 
 <!-- end -->
