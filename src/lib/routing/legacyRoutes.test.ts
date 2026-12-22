@@ -98,7 +98,7 @@ describe("LEGACY_REDIRECTS", () => {
 			permanent: true,
 		})
 		expect(rule?.has).toEqual([
-			{ type: "query", key: "page", value: "(?<page>[1-9]\\d*)" },
+			{ type: "query", key: "page", value: "(?<page>[2-9]|[1-9]\\d+)" },
 		])
 	})
 
@@ -108,17 +108,24 @@ describe("LEGACY_REDIRECTS", () => {
 		// leave `:page` undefined in the destination.
 		const rule = findRedirect(PAGE_QUERY_SOURCE)
 
-		expect(rule?.has?.[0]).toHaveProperty("value", "(?<page>[1-9]\\d*)")
+		expect(rule?.has?.[0]).toHaveProperty("value", "(?<page>[2-9]|[1-9]\\d+)")
 		expect(rule?.destination).toContain(":page")
 	})
 
 	it.each([
 		["2", true],
+		["9", true],
+		["10", true],
 		["12", true],
-		["1", true],
+		["21", true],
+		// Page 1 must fall through. Next carries the query string along, so
+		// matched, `?page=1` went to `/p/1?page=1`, the `/p/1` rule sent that back
+		// to `/blog/:section?page=1`, and the two looped until the browser gave up.
+		["1", false],
 		["abc", false],
 		["2abc", false],
-		// The reason the pattern is `[1-9]\d*` and not `\d+`. The destination
+		["1abc", false],
+		// The reason the pattern isn't a plain `\d+`. The destination
 		// route rejects any segment that isn't exactly its own parsed form, so
 		// these matched, redirected, and 404'd — a rule whose entire job is
 		// carrying SEO signal forward, delivering it to a dead end. Unmatched,
@@ -166,20 +173,6 @@ describe("LEGACY_REDIRECTS", () => {
 			destination: "/blog/:section",
 			permanent: true,
 		})
-	})
-
-	it("orders the ?page= rule before the /p/1 collapse", () => {
-		// `/blog/tech?page=1` must reach the query rule first and land on
-		// `/p/1`, which the next rule then collapses to `/blog/tech`. Reversed,
-		// the query rule would still fire but the ordering intent is lost.
-		const queryRuleIndex = LEGACY_REDIRECTS.findIndex(
-			(rule) => rule.source === PAGE_QUERY_SOURCE
-		)
-		const collapseIndex = LEGACY_REDIRECTS.findIndex(
-			(rule) => rule.source === PAGE_ONE_SOURCE
-		)
-
-		expect(queryRuleIndex).toBeLessThan(collapseIndex)
 	})
 
 	it("recovers the broken-feed URLs the undefined origin produced", () => {
