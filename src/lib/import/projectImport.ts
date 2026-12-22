@@ -11,12 +11,13 @@
 // untouched, so a manifest can mix freshly-staged images with already-hosted ones.
 
 import { createHash } from "node:crypto"
+import { isDeepStrictEqual } from "node:util"
 import {
 	ProjectPageLayout,
 	ProjectProminence,
 	ProjectStatus,
 } from "@/generated/prisma/enums"
-import { PRODUCT_PAGE_TEXT_KEYS } from "@/lib/api/schemas"
+import { PRODUCT_PAGE_TEXT_KEYS, projectCreateSchema } from "@/lib/api/schemas"
 import { errorMessage } from "@/lib/utils/errorMessage"
 import {
 	CANONICAL_SLUG_MESSAGE,
@@ -421,6 +422,8 @@ export const ADMIN_EDITED_PROJECT_COLUMNS = [
 	"cardImage",
 	"ogImage",
 	"heroImage",
+	"bucket",
+	"platformTags",
 	"prominence",
 	"pageLayout",
 	"status",
@@ -435,15 +438,105 @@ export const ADMIN_EDITED_PROJECT_COLUMNS = [
  * import is about to write. The import replaces the row wholesale, so an admin
  * edit to any of them is lost; the script can't tell an edit from an earlier
  * import's value, so it names the fields and leaves the judging to the author.
- * Absent and null compare equal; values compare with `===`, so pass only
- * scalar columns.
+ * Absent and null compare equal; lists compare by their values, in order.
  */
 export function changedColumns<Key extends string>(
 	stored: Partial<Record<Key, unknown>>,
 	incoming: Partial<Record<Key, unknown>>,
 	keys: readonly Key[]
 ): Key[] {
-	return keys.filter((key) => (stored[key] ?? null) !== (incoming[key] ?? null))
+	return keys.filter(
+		(key) => !isDeepStrictEqual(stored[key] ?? null, incoming[key] ?? null)
+	)
+}
+
+// What the database gives every row, so what differs between two writes of the
+// same content.
+const ROW_BOOKKEEPING_KEYS: ReadonlySet<string> = new Set([
+	"id",
+	"projectId",
+	"sectionId",
+	"itemId",
+	"createdAt",
+	"updatedAt",
+])
+
+/**
+ * Whether two project rows, each loaded with every relation, hold the same
+ * content. The import replaces a row even when its manifest didn't change; this
+ * says when to keep the old `updatedAt`, which the sitemap gives to crawlers as
+ * the page's last change. Relations must come in the same order on both sides.
+ */
+export function hasSameContent(stored: unknown, written: unknown): boolean {
+	return isDeepStrictEqual(contentOf(stored), contentOf(written))
+}
+
+function contentOf(value: unknown): unknown {
+	if (Array.isArray(value)) {
+		return value.map(contentOf)
+	}
+
+	if (typeof value === "object" && value !== null) {
+		return Object.fromEntries(
+			Object.entries(value)
+				.filter(([key]) => !ROW_BOOKKEEPING_KEYS.has(key))
+				.map(([key, item]) => [key, contentOf(item)])
+		)
+	}
+
+	return value
+}
+
+/**
+ * Validates a manifest, its image refs already resolved to URLs, against
+ * `projectCreateSchema`, and throws for a key the schema doesn't know. The
+ * schema drops such a key without a word, and the import replaces the whole
+ * row, so a misspelled field would clear the stored value.
+ */
+export function parseResolvedManifest(
+	manifest: ProjectManifest
+): ReturnType<typeof projectCreateSchema.parse> {
+	const data = projectCreateSchema.parse(manifest)
+	// Manifest-only, and already read by `isDraftManifest`.
+	const unknown = droppedKeys(manifest, data, "").filter(
+		(key) => key !== "isDraft"
+	)
+
+	if (unknown.length > 0) {
+		throw new Error(
+			`The manifest sets ${unknown.join(", ")}, which the import doesn't know there. Check the spelling, or remove it.`
+		)
+	}
+
+	return data
+}
+
+/** The path of every key in `input` that parsing left out of `output`. */
+function droppedKeys(input: unknown, output: unknown, path: string): string[] {
+	if (Array.isArray(input) && Array.isArray(output)) {
+		return input.flatMap((item, index) =>
+			droppedKeys(item, output[index], `${path}[${index}]`)
+		)
+	}
+
+	if (!isPlainObject(input) || !isPlainObject(output)) {
+		return []
+	}
+
+	return Object.entries(input).flatMap(([key, value]) => {
+		const keyPath = path === "" ? key : `${path}.${key}`
+
+		// `undefined` is a field the image resolver spelled out, not one authored.
+		if (!(key in output)) {
+			return value === undefined ? [] : [keyPath]
+		}
+
+		return droppedKeys(value, output[key], keyPath)
+	})
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+	return typeof value === "object" && value !== null && !Array.isArray(value)
 }
 
 function draftFlag(manifest: Record<string, unknown>): boolean {

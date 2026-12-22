@@ -44,6 +44,28 @@ export function groupBy(
 	return map
 }
 
+/** The datetimes more than one of the folder's files carries in its name. */
+export function sharedFileDatetimes(filenames: readonly string[]): Set<string> {
+	const seen = new Set<string>()
+	const shared = new Set<string>()
+
+	for (const filename of filenames) {
+		const result = parseBulkImportFilename(filename)
+
+		if (!result.ok) {
+			continue
+		}
+
+		if (seen.has(result.datetime)) {
+			shared.add(result.datetime)
+		}
+
+		seen.add(result.datetime)
+	}
+
+	return shared
+}
+
 /**
  * The file's DB row when exactly one matches, else `null` for the caller to
  * report. Datetime is the import contract's stable key, so a single datetime
@@ -54,13 +76,17 @@ export function groupBy(
  * reuses an existing title are indistinguishable, and stamping the wrong slug
  * would let a later overwrite import clobber the wrong row. Those are reported,
  * not guessed.
+ *
+ * @param isDatetimeShared Whether another file has the same datetime. One row
+ *   can't belong to both files, so only the title can say whose it is.
  */
 export function matchRow(
 	byDatetime: Row[] | undefined,
 	byTitle: Row[] | undefined,
-	fileDatetime: string
+	fileDatetime: string,
+	isDatetimeShared: boolean
 ): Row | null {
-	if (byDatetime?.length === 1) {
+	if (byDatetime?.length === 1 && !isDatetimeShared) {
 		return byDatetime[0]
 	}
 
@@ -78,12 +104,15 @@ export function matchRow(
  * otherwise. The canonical check compares the rewritten content to the original
  * (not the parsed slug to the row's), so trailing whitespace or a quoted value
  * is healed rather than passed over.
+ *
+ * @param sharedDatetimes The folder's `sharedFileDatetimes`.
  */
 export function planStamp(
 	filename: string,
 	content: string,
 	byDatetime: ReadonlyMap<string, Row[]>,
-	byTitle: ReadonlyMap<string, Row[]>
+	byTitle: ReadonlyMap<string, Row[]>,
+	sharedDatetimes: ReadonlySet<string>
 ): StampPlan {
 	const filenameResult = parseBulkImportFilename(filename)
 
@@ -106,7 +135,8 @@ export function planStamp(
 	const row = matchRow(
 		byDatetime.get(filenameResult.datetime),
 		byTitle.get(title),
-		filenameResult.datetime
+		filenameResult.datetime,
+		sharedDatetimes.has(filenameResult.datetime)
 	)
 
 	if (row == null) {

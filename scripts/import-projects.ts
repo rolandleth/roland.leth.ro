@@ -37,7 +37,6 @@ import {
 } from "@vercel/blob"
 import { ZodError } from "zod"
 import { Prisma, PrismaClient } from "@/generated/prisma/client"
-import { projectCreateSchema } from "@/lib/api/schemas"
 import {
 	toFaqCreate,
 	toLinkCreate,
@@ -65,9 +64,11 @@ import {
 	contentHashFor,
 	describeDraftSkip,
 	draftManifestSlug,
+	hasSameContent,
 	isDraftManifest,
 	listManifestImagePaths,
 	parseManifest,
+	parseResolvedManifest,
 	projectImageUrls,
 	type ProjectManifest,
 	requiredProjectFields,
@@ -227,7 +228,26 @@ interface ReplacedProject {
 	columns: string[]
 	/** The images the stored row named (`projectImageUrls`). */
 	imageUrls: ReadonlySet<string>
+	/** The stored row already held this content (`hasSameContent`). */
+	isUnchanged: boolean
 }
+
+// Everything a project owns, in the order it was written, so two loads of the
+// same content compare equal.
+const EVERY_RELATION = {
+	sections: {
+		orderBy: { id: "asc" },
+		include: {
+			images: { orderBy: { id: "asc" } },
+			items: {
+				orderBy: { id: "asc" },
+				include: { images: { orderBy: { id: "asc" } } },
+			},
+		},
+	},
+	links: { orderBy: { id: "asc" } },
+	faqs: { orderBy: { id: "asc" } },
+} satisfies Prisma.ProjectInclude
 
 /**
  * Replaces the project at `slug` wholesale: delete-then-create inside a
@@ -241,7 +261,7 @@ async function writeProject(
 	// The placement fields come from `parseManifest`, typed: the schema leaves
 	// them optional, and a default here would read as one the import doesn't
 	// have.
-	data: ReturnType<typeof projectCreateSchema.parse> & RequiredProjectFields
+	data: ReturnType<typeof parseResolvedManifest> & RequiredProjectFields
 ): Promise<ReplacedProject> {
 	// Serializable matches the API routes (`POST /api/admin/projects` and `PUT
 	// /api/admin/projects/:id`) so a concurrent admin edit can't slip a
@@ -261,16 +281,15 @@ async function writeProject(
 			// delete removes.
 			const stored = await tx.project.findUnique({
 				where: { slug },
-				include: {
-					sections: {
-						include: { images: true, items: { include: { images: true } } },
-					},
-				},
+				include: EVERY_RELATION,
 			})
 
 			await tx.project.deleteMany({ where: { slug } })
 			const created = await tx.project.create({
+				include: EVERY_RELATION,
 				data: {
+					// Kept, as an edit in the admin would.
+					createdAt: stored?.createdAt,
 					name: data.name,
 					slug,
 					summary: data.summary,
@@ -303,8 +322,11 @@ async function writeProject(
 					date: data.date ?? null,
 					// Imports honour the authored `sortOrder` verbatim — unlike the
 					// admin create route, which shifts siblings to make room. The
-					// manifest author owns gallery ordering across the whole batch.
-					sortOrder: data.sortOrder ?? 0,
+					// manifest author owns gallery ordering across the whole batch. A
+					// manifest without one leaves the project where it is, or puts a new
+					// one last, as the admin does.
+					sortOrder:
+						data.sortOrder ?? stored?.sortOrder ?? (await tx.project.count()),
 					...toProductPageCreate(data),
 					sections: toSectionCreate(data.sections),
 					links: toLinkCreate(data.links),
@@ -312,16 +334,29 @@ async function writeProject(
 				},
 			})
 
-			return stored == null
-				? { columns: [], imageUrls: new Set<string>() }
-				: {
-						columns: changedColumns(
-							stored,
-							created,
-							ADMIN_EDITED_PROJECT_COLUMNS
-						),
-						imageUrls: projectImageUrls(stored),
-					}
+			if (stored == null) {
+				return {
+					columns: [],
+					imageUrls: new Set<string>(),
+					isUnchanged: false,
+				}
+			}
+
+			const isUnchanged = hasSameContent(stored, created)
+
+			// The sitemap's last-change date shouldn't move for a page that didn't.
+			if (isUnchanged) {
+				await tx.project.update({
+					where: { id: created.id },
+					data: { updatedAt: stored.updatedAt },
+				})
+			}
+
+			return {
+				columns: changedColumns(stored, created, ADMIN_EDITED_PROJECT_COLUMNS),
+				imageUrls: projectImageUrls(stored),
+				isUnchanged,
+			}
 		},
 		{ isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
 	)
@@ -430,7 +465,7 @@ async function processProject(
 		const validationManifest = resolveManifestImageRefs(manifest, (localPath) =>
 			syntheticBlobUrl(slug, localPath)
 		)
-		projectCreateSchema.parse(validationManifest)
+		parseResolvedManifest(validationManifest)
 
 		const imagePaths = listManifestImagePaths(manifest)
 		const loaded = await loadImages(projectDir, slug, imagePaths)
@@ -467,7 +502,7 @@ async function processProject(
 			return url
 		})
 		// Re-validate with the real Blob URLs in place, then persist.
-		const data = projectCreateSchema.parse(resolved)
+		const data = parseResolvedManifest(resolved)
 
 		// The dry-run branch above already returned, so a live run always has a
 		// client. Guard explicitly (rather than `prisma!`) so a future reorder or
@@ -480,7 +515,9 @@ async function processProject(
 			...data,
 			...requiredProjectFields(manifest),
 		})
-		console.log(`  ✓ imported "${manifest.name}"`)
+		console.log(
+			`  ✓ imported "${manifest.name}"${replaced.isUnchanged ? " (no changes)" : ""}`
+		)
 
 		if (replaced.columns.length > 0) {
 			// Either an admin edit or the manifest's own change; only the author

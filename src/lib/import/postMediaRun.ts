@@ -432,7 +432,7 @@ async function withoutBlobsNamedElsewhere(
 			return true
 		}
 
-		log(`      · kept ${blob.pathname}: another post names it`)
+		log(`      · kept ${blob.pathname}: a post still uses it`)
 
 		return false
 	})

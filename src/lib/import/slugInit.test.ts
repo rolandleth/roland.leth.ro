@@ -1,8 +1,23 @@
 import { describe, expect, it } from "vitest"
 import { buildPostFile, setFrontmatterSlug } from "./frontmatter"
-import { groupBy, matchRow, planStamp, type Row } from "./slugInit"
+import {
+	groupBy,
+	matchRow as matchRowWithShared,
+	planStamp as planStampWithShared,
+	type Row,
+	sharedFileDatetimes,
+} from "./slugInit"
 
 const DT = "2026-07-24-0937"
+
+/** `matchRowWithShared` for a file alone at its datetime. */
+function matchRow(
+	byDatetime: Row[] | undefined,
+	byTitle: Row[] | undefined,
+	fileDatetime: string
+) {
+	return matchRowWithShared(byDatetime, byTitle, fileDatetime, false)
+}
 
 function row(slug: string, title: string, datetime: string): Row {
 	return { slug, title, datetime }
@@ -84,6 +99,41 @@ describe("matchRow", () => {
 // #endregion
 
 // #region planStamp
+
+/** `planStampWithShared` for a folder where no two files share a datetime. */
+function planStamp(
+	filename: string,
+	content: string,
+	byDatetime: Map<string, Row[]>,
+	byTitle: Map<string, Row[]>
+) {
+	return planStampWithShared(filename, content, byDatetime, byTitle, new Set())
+}
+
+describe("two files at one datetime, with one row between them", () => {
+	const mine = file(DT, "Mine")
+	const other = { ...file(DT, "Other"), filename: `${DT}-other.md` }
+	const { byDatetime, byTitle } = maps([row("mine", "Mine", DT)])
+	const shared = sharedFileDatetimes([
+		mine.filename,
+		other.filename,
+		"2026-01-01-alone.md",
+		"notes.txt",
+	])
+
+	it("finds only the datetime both carry", () => {
+		expect([...shared]).toEqual([DT])
+	})
+
+	it("stamps the file whose title the row has, and only that one", () => {
+		const plans = [mine, other].map(({ filename, content }) =>
+			planStampWithShared(filename, content, byDatetime, byTitle, shared)
+		)
+
+		expect(plans[0]).toMatchObject({ kind: "write", slug: "mine" })
+		expect(plans[1].kind).toBe("problem")
+	})
+})
 
 describe("planStamp", () => {
 	it("problems on an unparseable filename", () => {

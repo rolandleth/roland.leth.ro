@@ -161,7 +161,8 @@ write has local media, and it lists the store once per run.
 `db:import-posts` acts on the 10 newest files by filename datetime unless told
 otherwise: `--last=N` changes the count, `--last=0` takes every file. It still
 parses the whole folder, so a new file that reuses an old file's slug skips as a
-duplicate instead of overwriting the old post.
+duplicate instead of overwriting the old post. The oldest file by filename
+datetime owns a shared slug; files at the same datetime all skip.
 
 A project manifest with `"isDraft": true` is skipped by `db:import-projects`,
 named or not, and counted as skipped rather than failed, so an app can be staged
@@ -172,7 +173,10 @@ live as it was, and a real run warns that it does.
 A re-import replaces the project row wholesale, so an admin edit to a field the
 manifest also sets is lost. The run warns with the names of the stored fields
 it replaced with a different value; it can't tell an admin edit from an older
-import, so the list includes the manifest's own changes too.
+import, so the list includes the manifest's own changes too. A manifest without
+`sortOrder` keeps the project's place, and one that changes nothing keeps
+`updatedAt`, the sitemap's last-change date. A key the schema doesn't know is
+refused by name, since dropping it would clear the stored field.
 
 A draft is hidden; a coming-soon project is shown. Every manifest sets
 `"status"`: `comingSoon`, `live` or `discontinued` (the admin form has the same

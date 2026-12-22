@@ -294,6 +294,43 @@ describe("parsePostFiles", () => {
 		expect(skipped[0]?.reason).toMatch(/Duplicate slug/)
 	})
 
+	it("gives a shared slug to the older file, whatever order they arrive in", () => {
+		// By name, the 09:30 copy sorts ahead of the untimed (00:00) original.
+		const { parsed, skipped } = parsePostFiles([
+			fmFile("2026-07-24-0930-copy.md", "Same title", "Body two"),
+			fmFile("2026-07-24-original.md", "Same title", "Body one"),
+		])
+
+		expect(parsed.map((file) => file.filename)).toEqual([
+			"2026-07-24-original.md",
+		])
+		expect(skipped).toEqual([
+			{
+				filename: "2026-07-24-0930-copy.md",
+				reason: expect.stringContaining("2026-07-24-original.md"),
+			},
+		])
+	})
+
+	it("skips every file sharing a slug at one datetime, each naming the other", () => {
+		const { parsed, skipped } = parsePostFiles([
+			fmFile("2026-07-24-a.md", "Same title", "Body one"),
+			fmFile("2026-07-24-b.md", "Same title", "Body two"),
+		])
+
+		expect(parsed).toEqual([])
+		expect(skipped).toEqual([
+			{
+				filename: "2026-07-24-a.md",
+				reason: expect.stringContaining("2026-07-24-b.md"),
+			},
+			{
+				filename: "2026-07-24-b.md",
+				reason: expect.stringContaining("2026-07-24-a.md"),
+			},
+		])
+	})
+
 	it("skips a file whose body is empty", () => {
 		const { skipped } = parsePostFiles([
 			fmFile("2026-07-24-the-tools.md", "The tools", ""),

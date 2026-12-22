@@ -1013,7 +1013,7 @@ describe("prunePostMedia", () => {
 		expect(store.del).not.toHaveBeenCalled()
 		expect(namedElsewhere).toHaveBeenCalledWith([orphan.url])
 		expect(log).toHaveBeenCalledWith(
-			`      · kept ${orphan.pathname}: another post names it`
+			`      · kept ${orphan.pathname}: a post still uses it`
 		)
 	})
 

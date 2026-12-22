@@ -15,6 +15,10 @@ export type PostBodySearch = Pick<PrismaClient, "post">
  * leaving out `excluding` (the post being swept on import; `null` after an
  * admin delete, whose row is already gone).
  *
+ * A cover image (`imageUrl`) counts on every row, the excluded one too: an
+ * import sweeps by what the new body names, and never writes that column, so
+ * the post still shows it.
+ *
  * One query per call, `contains` on each URL, which scans the bodies. A call
  * carries one post's media and runs on an import or a delete, never on a page
  * view, so the scan is a small, rare cost. The match is checked again in
@@ -31,16 +35,30 @@ export function namedByOtherPosts(
 
 		const rows = await client.post.findMany({
 			where: {
-				OR: urls.map((url) => ({ body: { contains: url } })),
-				...(excluding == null
-					? {}
-					: { NOT: { section: excluding.section, slug: excluding.slug } }),
+				OR: [
+					{ imageUrl: { in: [...urls] } },
+					{
+						OR: urls.map((url) => ({ body: { contains: url } })),
+						...(excluding == null
+							? {}
+							: { NOT: { section: excluding.section, slug: excluding.slug } }),
+					},
+				],
 			},
-			select: { body: true },
+			select: { body: true, imageUrl: true, section: true, slug: true },
 		})
+		const isExcluded = (row: { section: string; slug: string }) =>
+			excluding != null &&
+			row.section === excluding.section &&
+			row.slug === excluding.slug
 
 		return new Set(
-			urls.filter((url) => rows.some((row) => row.body.includes(url)))
+			urls.filter((url) =>
+				rows.some(
+					(row) =>
+						row.imageUrl === url || (!isExcluded(row) && row.body.includes(url))
+				)
+			)
 		)
 	}
 }

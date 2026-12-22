@@ -344,7 +344,8 @@ async function main(): Promise<void> {
 	// The window is on by default, so a run that leaves files out says so.
 	const scope =
 		leftOut > 0
-			? `the newest ${lastArg.count} of ${files.length}`
+			? // Not `lastArg.count`: a file with no valid date is always kept, on top.
+				`the newest ${files.length - leftOut} of ${files.length}`
 			: `${files.length}`
 
 	console.log(

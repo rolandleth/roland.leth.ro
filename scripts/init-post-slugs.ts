@@ -32,7 +32,12 @@ import { type Section } from "@/lib/db/sections"
 import { writeFileAtomic } from "@/lib/import/atomicWrite"
 import { sortedMarkdownNames } from "@/lib/import/markdownFiles"
 import { parsePostScriptArgs } from "@/lib/import/sectionArg"
-import { groupBy, planStamp, type Row } from "@/lib/import/slugInit"
+import {
+	groupBy,
+	planStamp,
+	type Row,
+	sharedFileDatetimes,
+} from "@/lib/import/slugInit"
 import { errorMessage } from "@/lib/utils/errorMessage"
 
 const cli = parsePostScriptArgs(process.argv.slice(2), {
@@ -59,7 +64,8 @@ async function stampFile(
 	folder: string,
 	filename: string,
 	byDatetime: ReadonlyMap<string, Row[]>,
-	byTitle: ReadonlyMap<string, Row[]>
+	byTitle: ReadonlyMap<string, Row[]>,
+	sharedDatetimes: ReadonlySet<string>
 ): Promise<StampOutcome> {
 	const filePath = path.join(folder, filename)
 
@@ -71,7 +77,13 @@ async function stampFile(
 		return { kind: "problem", message: `${filename} — ${errorMessage(error)}` }
 	}
 
-	const plan = planStamp(filename, content, byDatetime, byTitle)
+	const plan = planStamp(
+		filename,
+		content,
+		byDatetime,
+		byTitle,
+		sharedDatetimes
+	)
 
 	if (plan.kind === "problem" || plan.kind === "unchanged") {
 		return plan
@@ -126,6 +138,7 @@ async function initFolder(
 	})
 	const byDatetime = groupBy(rows, "datetime")
 	const byTitle = groupBy(rows, "title")
+	const sharedDatetimes = sharedFileDatetimes(names)
 
 	let written = 0
 	let unchanged = 0
@@ -134,7 +147,13 @@ async function initFolder(
 	const matchedSlugs = new Set<string>()
 
 	for (const filename of names) {
-		const result = await stampFile(folder, filename, byDatetime, byTitle)
+		const result = await stampFile(
+			folder,
+			filename,
+			byDatetime,
+			byTitle,
+			sharedDatetimes
+		)
 
 		if (result.kind === "problem") {
 			problems.push(result.message)
