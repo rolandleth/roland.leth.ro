@@ -21,6 +21,7 @@ import {
 	resolveCardImage,
 	resolveHeroImage,
 	resolveOgImage,
+	revalidateAllProjects,
 	revalidateProject,
 	toProjectFormInitialData,
 	type AdminProjectDetail,
@@ -985,6 +986,19 @@ describe("revalidateProject", () => {
 			"project-my-app",
 			"max"
 		)
+	})
+})
+
+describe("revalidateAllProjects", () => {
+	it("busts every project page and the lists", () => {
+		vi.mocked(revalidateTag).mockClear()
+
+		revalidateAllProjects()
+
+		expect(vi.mocked(revalidateTag).mock.calls).toEqual([
+			["project-pages", "max"],
+			["projects", "max"],
+		])
 	})
 })
 

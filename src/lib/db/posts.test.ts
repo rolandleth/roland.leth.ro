@@ -15,6 +15,7 @@ import {
 	loadPostForAdmin,
 	loadPostResolution,
 	loadPostRowResolution,
+	revalidateAllPosts,
 	revalidatePost,
 	revalidatePostDetails,
 	revalidatePostSection,
@@ -1237,6 +1238,31 @@ describe("expirePost", () => {
 
 		expect(revalidateTag).toHaveBeenCalledWith("post-life-two", { expire: 0 })
 		expect(revalidateTag).toHaveBeenCalledWith("blog-life", "max")
+	})
+})
+
+// #endregion
+
+// #region revalidateAllPosts
+
+describe("revalidateAllPosts", () => {
+	it("busts every post page and both sections' lists and feeds", () => {
+		vi.mocked(revalidateTag).mockClear()
+
+		revalidateAllPosts()
+
+		expect(
+			new Set(vi.mocked(revalidateTag).mock.calls.map((call) => call[0]))
+		).toEqual(
+			new Set([
+				"post-pages",
+				"posts",
+				"feed-tech",
+				"blog-tech",
+				"feed-life",
+				"blog-life",
+			])
+		)
 	})
 })
 

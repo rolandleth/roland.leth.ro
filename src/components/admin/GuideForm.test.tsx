@@ -64,6 +64,54 @@ describe("GuideForm — description", () => {
 
 // #endregion
 
+// #region Topic selection
+
+describe("GuideForm — topic selection", () => {
+	const topics = [
+		{ id: 1, title: "Decisions", projectSlug: "reckon", published: true },
+		{ id: 2, title: "Notes", projectSlug: null, published: false },
+	]
+	const projects = [
+		{ slug: "reckon", name: "Reckon" },
+		{ slug: "digest", name: "Digest" },
+	]
+
+	it("takes the topic's project and locks it", async () => {
+		render(<GuideForm topics={topics} projects={projects} />)
+
+		await user.selectOptions(screen.getByLabelText(/^topic/i), "Decisions")
+
+		const project = screen.getByLabelText(/^project/i)
+		expect(project).toHaveDisplayValue("Reckon")
+		expect(project).toBeDisabled()
+	})
+
+	it("clears the project for a topic that has none", async () => {
+		render(<GuideForm topics={topics} projects={projects} />)
+
+		await user.selectOptions(screen.getByLabelText(/^project/i), "Digest")
+		await user.selectOptions(screen.getByLabelText(/^topic/i), "Notes (draft)")
+
+		expect(screen.getByLabelText(/^project/i)).toHaveDisplayValue("No project")
+	})
+
+	it("keeps the project and unlocks it when the topic is cleared", async () => {
+		render(<GuideForm topics={topics} projects={projects} />)
+
+		await user.selectOptions(screen.getByLabelText(/^topic/i), "Decisions")
+		await user.selectOptions(
+			screen.getByLabelText(/^topic/i),
+			"No topic (standalone)"
+		)
+
+		const project = screen.getByLabelText(/^project/i)
+		expect(project).toHaveDisplayValue("Reckon")
+		expect(project).toBeEnabled()
+	})
+})
+
+// #endregion
+
 // #region Unsaved changes
 
 describe("GuideForm — unsaved changes", () => {

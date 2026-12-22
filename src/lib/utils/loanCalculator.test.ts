@@ -282,6 +282,22 @@ describe("computeLoan — accelerated repay via extras", () => {
 		expect(withExtra.repayDurationDifference).toBeGreaterThan(0)
 	})
 
+	it("charges one month's interest when the first payment is larger than the loan", () => {
+		// 1,000 at 12% a year owes 10 after a month. The payment overshoots what's
+		// left, and the overshoot must not lower the cost.
+		const result = computeLoan({
+			...baseParams,
+			loan: 1000,
+			annualInterestRate: 12,
+			additionalCosts: 0,
+			additionalMonthlyPayment: 5000,
+		})
+
+		expect(result.durationOfRepay).toBe(1)
+		expect(result.totalInterest).toBeCloseTo(10)
+		expect(result.total).toBeCloseTo(1010)
+	})
+
 	it("applies an extraPayment on every frequency-th month", () => {
 		// frequency=3 over 360 months → up to 120 applications, capped by the
 		// principal being repaid. Limit=0 means unlimited.

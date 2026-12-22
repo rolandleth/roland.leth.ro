@@ -11,9 +11,13 @@ import {
 import { markdownToReact } from "@/lib/content/markdown"
 import { ogImageEntry } from "@/lib/content/metadata"
 import { getGuidesForProject } from "@/lib/db/guides"
-import { loadProject } from "@/lib/db/projects"
-import { EMPTY_PRODUCT_PAGE_FIELDS, textSectionFields } from "@/test/fixtures"
-import ProjectPage, { generateMetadata } from "./page"
+import { getProjectsGalleryCached, loadProject } from "@/lib/db/projects"
+import {
+	EMPTY_PRODUCT_PAGE_FIELDS,
+	makeProjectGalleryItem,
+	textSectionFields,
+} from "@/test/fixtures"
+import ProjectPage, { generateMetadata, generateStaticParams } from "./page"
 
 vi.mock("@/lib/db/projects", async (importOriginal) => ({
 	// Keep the real `resolveFeaturedImage` so the OG-image assertions exercise
@@ -91,6 +95,20 @@ beforeEach(() => {
 	vi.mocked(getGuidesForProject).mockResolvedValue({
 		topics: [],
 		ungrouped: [],
+	})
+})
+
+describe("generateStaticParams", () => {
+	it("prerenders every project in the gallery", async () => {
+		vi.mocked(getProjectsGalleryCached).mockResolvedValue([
+			makeProjectGalleryItem({ id: 1, slug: "reckon" }),
+			makeProjectGalleryItem({ id: 2, slug: "digest" }),
+		])
+
+		expect(await generateStaticParams()).toEqual([
+			{ slug: "reckon" },
+			{ slug: "digest" },
+		])
 	})
 })
 
