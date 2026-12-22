@@ -44,7 +44,9 @@ export default function Footer() {
 						LinkedIn
 					</a>
 				</div>
-				<div className="absolute top-1/2 right-4 -translate-y-1/2">
+				{/* Under the links on phones, where beside them it would cover the
+				    last ones. */}
+				<div className="sm:absolute sm:top-1/2 sm:right-4 sm:-translate-y-1/2">
 					<ThemeToggle />
 				</div>
 			</div>
