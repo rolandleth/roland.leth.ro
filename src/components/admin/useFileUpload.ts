@@ -28,6 +28,8 @@ interface FileUpload {
 	isUploading: boolean
 	error: string | null
 	handleFileChange: (event: ChangeEvent<HTMLInputElement>) => Promise<void>
+	/** Aborts the upload in flight, if any, and drops its result. */
+	cancel: () => void
 }
 
 /**
@@ -124,14 +126,29 @@ export function useFileUpload({
 			// request flipping `isUploading` to false would unlock the UI while a
 			// newer request is still in flight.
 			if (abortRef.current === controller) {
-				setIsUploading(false)
-
-				if (inputRef.current) {
-					inputRef.current.value = ""
-				}
+				resetInput()
 			}
 		}
 	}
 
-	return { inputRef, isUploading, error, handleFileChange }
+	// Unlocks here rather than in the upload's own `finally`: an uploader that
+	// retries can take a long time to settle after the abort.
+	function cancel() {
+		abortRef.current?.abort()
+		// No longer the current request, so its `finally` leaves a newer one alone.
+		abortRef.current = null
+		resetInput()
+	}
+
+	// Clears the picked file too: an input that keeps its value fires no change
+	// event when the same file is picked again.
+	function resetInput() {
+		setIsUploading(false)
+
+		if (inputRef.current) {
+			inputRef.current.value = ""
+		}
+	}
+
+	return { inputRef, isUploading, error, handleFileChange, cancel }
 }

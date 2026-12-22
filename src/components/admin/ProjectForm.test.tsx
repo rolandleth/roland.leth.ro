@@ -9,7 +9,7 @@ import {
 	ProjectProminence,
 	ProjectStatus,
 } from "@/generated/prisma/enums"
-import { expectFailedSave } from "@/test/adminForms"
+import { expectFailedSave, expectLockedWhileSaving } from "@/test/adminForms"
 import {
 	mockFetchError,
 	mockFetchOk,
@@ -563,6 +563,16 @@ describe("ProjectForm — unsaved changes", () => {
 			push,
 			saveButton: /save project/i,
 		})
+	})
+
+	// The assertions are in `expectLockedWhileSaving`, which the lint rule can't
+	// see into.
+	// eslint-disable-next-line sonarjs/assertions-in-tests
+	it("locks the form while a save runs, and unlocks it when the save fails", async () => {
+		mockRouter()
+		render(<ProjectForm initialData={initialData} />)
+
+		await expectLockedWhileSaving({ user, saveButton: /save project/i })
 	})
 })
 

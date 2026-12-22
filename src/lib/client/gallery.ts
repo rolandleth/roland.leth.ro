@@ -104,6 +104,14 @@ export function galleryImageAlt(image: GalleryImage): string {
 	)
 }
 
+/**
+ * DOM id of the button that enlarges an image on the page. The lightbox
+ * focuses it on close, so the id comes from the image's gallery-wide `key`.
+ */
+export function enlargeButtonId(image: GalleryImage): string {
+	return `enlarge-${image.key}`
+}
+
 function nonBlank(value: string | null): string | null {
 	return value != null && value.trim() !== "" ? value : null
 }

@@ -1,5 +1,6 @@
 "use client"
 
+import AdminForm from "@/components/admin/AdminForm"
 import ErrorMessage from "@/components/admin/ErrorMessage"
 import {
 	type GuideFormProjectOption,
@@ -80,7 +81,7 @@ export default function GuideTopicForm({
 	}
 
 	return (
-		<form onSubmit={handleSubmit} className="flex flex-col gap-6">
+		<AdminForm onSubmit={handleSubmit} isLocked={isSubmitting}>
 			<div className="flex flex-col gap-1.5">
 				<label htmlFor="title" className="text-secondary text-sm font-medium">
 					Title
@@ -209,6 +210,6 @@ export default function GuideTopicForm({
 					</button>
 				)}
 			</div>
-		</form>
+		</AdminForm>
 	)
 }

@@ -685,13 +685,19 @@ export type AdminProjectDetail = NonNullable<
 /**
  * Normalizes a DB project row into the shape `ProjectForm` expects.
  * Specifically, image captions are nullable in the DB but the form treats
- * them as plain strings, so null is coerced to "".
+ * them as plain strings, so null is coerced to "". A text section stored before
+ * layouts existed gets the stacked one, which is how the page renders it: the
+ * update schema refuses a text section with none.
  */
 export function toProjectFormInitialData(project: AdminProjectDetail) {
 	return {
 		...project,
 		sections: project.sections.map((section) => ({
 			...section,
+			layout:
+				section.kind === ProjectSectionKind.text
+					? (section.layout ?? ProjectSectionLayout.stacked)
+					: section.layout,
 			images: section.images.map((image) => ({
 				...image,
 				caption: image.caption ?? "",

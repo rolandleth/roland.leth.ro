@@ -1,6 +1,7 @@
 "use client"
 
 import { useCallback } from "react"
+import AdminForm from "@/components/admin/AdminForm"
 import DescriptionField, {
 	isDescriptionOverCap,
 } from "@/components/admin/DescriptionField"
@@ -116,7 +117,7 @@ export default function GuideForm({ initialData, topics, projects }: Props) {
 	}
 
 	return (
-		<form onSubmit={handleSubmit} className="flex flex-col gap-6">
+		<AdminForm onSubmit={handleSubmit} isLocked={isSubmitting}>
 			<div className="flex flex-col gap-1.5">
 				<label htmlFor="title" className="text-secondary text-sm font-medium">
 					Title
@@ -265,6 +266,6 @@ export default function GuideForm({ initialData, topics, projects }: Props) {
 					</button>
 				)}
 			</div>
-		</form>
+		</AdminForm>
 	)
 }

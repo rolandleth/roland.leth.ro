@@ -484,7 +484,7 @@ code[data-theme*=" "] span {
 
 @layer components {
 	.admin-input {
-		@apply border-border bg-background text-primary focus:border-accent rounded-md border px-3 py-2 text-sm transition-colors outline-none;
+		@apply border-border bg-background text-primary focus:border-accent rounded-md border px-3 py-2 text-sm transition-colors outline-none disabled:cursor-not-allowed disabled:opacity-50;
 	}
 
 	.admin-submit-btn {

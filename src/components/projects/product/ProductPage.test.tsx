@@ -580,6 +580,13 @@ describe("ProductPage — sections", () => {
 		expect(
 			within(alpha).getByRole("button", { name: "Go to image 2" })
 		).toHaveAttribute("aria-current", "true")
+
+		// Focus goes to the image it was closed on, in Beta's own carousel. The
+		// provider's index is back at the first image by then.
+		await user.keyboard("{Escape}")
+		expect(
+			screen.getByRole("button", { name: "Enlarge Beta one" })
+		).toHaveFocus()
 	})
 
 	it("puts a stacked section's gallery before its text, and a split section's after it", () => {

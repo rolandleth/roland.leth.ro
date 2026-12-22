@@ -283,6 +283,27 @@ describe("ProjectContent — cross-section gallery navigation", () => {
 
 		expect(scrollIntoView).toHaveBeenCalled()
 	})
+
+	it("returns focus to the button that opened the lightbox when nothing was paged", async () => {
+		renderGallery()
+		await user.click(screen.getByRole("button", { name: /enlarge alpha one/i }))
+		await user.keyboard("{Escape}")
+
+		expect(
+			screen.getByRole("button", { name: /enlarge alpha one/i })
+		).toHaveFocus()
+	})
+
+	it("focuses the slide the lightbox was closed on, after paging", async () => {
+		// The button that opened it is gone: only the centred slide is one.
+		renderGallery()
+		await user.click(screen.getByRole("button", { name: /enlarge alpha one/i }))
+		await user.keyboard("{ArrowRight}{ArrowRight}{Escape}")
+
+		expect(
+			screen.getByRole("button", { name: /enlarge beta one/i })
+		).toHaveFocus()
+	})
 })
 
 describe("ProjectContent — FAQ", () => {

@@ -6,6 +6,7 @@ import {
 	ProjectPageLayout,
 	ProjectProminence,
 	ProjectSectionKind,
+	ProjectSectionLayout,
 	ProjectStatus,
 } from "@/generated/prisma/enums"
 import { prisma } from "@/lib/db/db"
@@ -967,6 +968,26 @@ describe("toProjectFormInitialData", () => {
 		expect(section.kind).toBe(ProjectSectionKind.steps)
 		expect(section.layout).toBeNull()
 		expect(section.items).toEqual([step])
+	})
+
+	it("gives a text section stored without a layout the stacked one the page renders", () => {
+		// The form shows "Stacked" for it, and the update schema refuses a text
+		// section with no layout, so sending the null back failed every save.
+		const detail = makeAdminDetail()
+		detail.sections[0].layout = null
+
+		const [section] = toProjectFormInitialData(detail).sections
+
+		expect(section.layout).toBe(ProjectSectionLayout.stacked)
+	})
+
+	it("keeps a stored layout", () => {
+		const detail = makeAdminDetail()
+		detail.sections[0].layout = ProjectSectionLayout.split
+
+		const [section] = toProjectFormInitialData(detail).sections
+
+		expect(section.layout).toBe(ProjectSectionLayout.split)
 	})
 
 	it("preserves top-level project fields untouched", () => {

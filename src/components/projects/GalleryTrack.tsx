@@ -3,7 +3,11 @@
 import { motion } from "framer-motion"
 import Image from "next/image"
 import { useState } from "react"
-import { galleryImageAlt, type GalleryImage } from "@/lib/client/gallery"
+import {
+	enlargeButtonId,
+	galleryImageAlt,
+	type GalleryImage,
+} from "@/lib/client/gallery"
 import type { MotionStyle, MotionValue, PanInfo } from "framer-motion"
 
 interface Props {
@@ -138,6 +142,7 @@ export default function GalleryTrack({
 					>
 						{isActive && onActivateSlide ? (
 							<button
+								id={enlargeButtonId(image)}
 								type="button"
 								onClick={onActivateSlide}
 								aria-label={`Enlarge ${alt}`}

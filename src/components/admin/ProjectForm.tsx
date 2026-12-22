@@ -1,6 +1,7 @@
 "use client"
 
 import { useId, useState } from "react"
+import AdminForm from "@/components/admin/AdminForm"
 import ErrorMessage from "@/components/admin/ErrorMessage"
 import FaqManager, { type FaqItem } from "@/components/admin/FaqManager"
 import ImageUpload from "@/components/admin/ImageUpload"
@@ -389,7 +390,7 @@ export default function ProjectForm({ initialData }: Props) {
 	}
 
 	return (
-		<form onSubmit={handleSubmit} className="flex flex-col gap-6">
+		<AdminForm onSubmit={handleSubmit} isLocked={isSubmitting}>
 			<div className="flex flex-col gap-1.5">
 				<label htmlFor="name" className="text-secondary text-sm font-medium">
 					Name
@@ -712,6 +713,6 @@ export default function ProjectForm({ initialData }: Props) {
 					</button>
 				)}
 			</div>
-		</form>
+		</AdminForm>
 	)
 }
