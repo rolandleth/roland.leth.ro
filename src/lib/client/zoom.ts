@@ -41,18 +41,37 @@ export function clampScale(scale: number): number {
 }
 
 /**
+ * The size an image has in the stage at scale 1, as `object-contain` fits it:
+ * one axis fills the stage, the other can leave bars. The stage's own size
+ * until the image has loaded and has dimensions.
+ */
+export function fittedSize(natural: Size, stage: Size): Size {
+	if (natural.width <= 0 || natural.height <= 0) {
+		return stage
+	}
+
+	const ratio = Math.min(
+		stage.width / natural.width,
+		stage.height / natural.height
+	)
+
+	return { width: natural.width * ratio, height: natural.height * ratio }
+}
+
+/**
  * Clamps a pan offset so the scaled image can't be dragged past its own edges.
- * The image fills the stage at scale 1, so at scale `s` it overhangs the stage
- * by `(s - 1) * size / 2` on each axis — that overhang is exactly how far the
- * centre may travel before an edge would pull inside the frame.
+ * At scale `s` an image `content` in size (see {@link fittedSize}) overhangs the
+ * stage by `(s * content - stage) / 2` on each axis — that overhang is exactly
+ * how far the centre may travel before an edge would pull inside the frame.
  */
 export function clampTranslate(
 	translate: Point,
 	scale: number,
-	stage: Size
+	stage: Size,
+	content: Size = stage
 ): Point {
-	const maxX = Math.max(0, ((scale - 1) * stage.width) / 2)
-	const maxY = Math.max(0, ((scale - 1) * stage.height) / 2)
+	const maxX = Math.max(0, (scale * content.width - stage.width) / 2)
+	const maxY = Math.max(0, (scale * content.height - stage.height) / 2)
 
 	return {
 		x: clamp(translate.x, -maxX, maxX),
@@ -92,7 +111,8 @@ export function toggleZoom(
 	scale: number,
 	translate: Point,
 	focal: Point,
-	stage: Size
+	stage: Size,
+	content: Size = stage
 ): { scale: number; translate: Point } {
 	// A hair above MIN_SCALE counts as "fit" so a pinch that didn't quite settle
 	// back to 1 still toggles in on the next double-tap.
@@ -106,6 +126,6 @@ export function toggleZoom(
 
 	return {
 		scale: DOUBLE_TAP_SCALE,
-		translate: clampTranslate(zoomed, DOUBLE_TAP_SCALE, stage),
+		translate: clampTranslate(zoomed, DOUBLE_TAP_SCALE, stage, content),
 	}
 }

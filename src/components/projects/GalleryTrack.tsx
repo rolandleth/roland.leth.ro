@@ -139,6 +139,8 @@ export default function GalleryTrack({
 						// Only the centred slide is exposed to assistive tech; the rest sit
 						// off-screen in the strip and would otherwise be announced too.
 						aria-hidden={isActive ? undefined : true}
+						// Read by `useLightboxGestures`, to find the image being zoomed.
+						data-active-slide={isActive ? "" : undefined}
 					>
 						{isActive && onActivateSlide ? (
 							<button

@@ -17,6 +17,7 @@ import {
 } from "@/test/fixtures"
 import { setupUser } from "@/test/user"
 import ProductPage from "./ProductPage"
+import type { GuideLinkItem } from "@/lib/content/guideLinks"
 import type { ProjectDetail } from "@/lib/db/projects"
 
 const user = setupUser()
@@ -158,7 +159,7 @@ function makeStepsSection(
 	})
 }
 
-function renderPage(project: ProjectDetail) {
+function renderPage(project: ProjectDetail, guides: GuideLinkItem[] = []) {
 	return render(
 		<ProductPage
 			project={project}
@@ -171,7 +172,7 @@ function renderPage(project: ProjectDetail) {
 			renderedFaqAnswers={project.faqs.map((faq) => (
 				<p key={faq.id}>{faq.answer}</p>
 			))}
-			guides={[]}
+			guides={guides}
 		/>
 	)
 }
@@ -1675,6 +1676,17 @@ describe("ProductPage — theme style", () => {
 		)
 		expect(css).toContain(
 			".dark [data-site-header]{--color-header-bg:#2a211b;--color-primary-value:#f3ede4;--color-secondary-value:#c9bbae;--color-accent-value:#e0a27a;--color-accent:#e0a27a;"
+		)
+	})
+
+	it("colours text with the accent that's readable in each theme", () => {
+		// The raw accent can be too dark to read on the dark theme's background.
+		renderPage(makeProject(), [
+			{ slug: "a-guide", title: "A guide", description: "About it." },
+		])
+
+		expect(screen.getByRole("heading", { name: "Guides" }).style.color).toBe(
+			"var(--product-accent-text)"
 		)
 	})
 

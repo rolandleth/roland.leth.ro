@@ -127,7 +127,7 @@ export default function ProductPage({
 		<StoreLinks
 			storeLinks={storeLinks}
 			statusLabel={label}
-			accent="var(--project-accent)"
+			accent="var(--product-accent-text)"
 			isLarge
 			className="flex flex-wrap items-center gap-3"
 		/>
@@ -285,7 +285,7 @@ export default function ProductPage({
 			{(guides.length > 0 || hasOtherLinks) && (
 				<div className="product-frame pb-16">
 					{guides.length > 0 && (
-						<ProjectGuides items={guides} accent="var(--project-accent)" />
+						<ProjectGuides items={guides} accent="var(--product-accent-text)" />
 					)}
 
 					{hasOtherLinks && (

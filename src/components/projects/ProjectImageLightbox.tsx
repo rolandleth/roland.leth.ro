@@ -54,6 +54,7 @@ export default function ProjectImageLightbox({
 	const current = images[index]
 
 	const { x, slideStyle, isZoomed, setStage, handlers } = useLightboxGestures({
+		isOpen,
 		index,
 		count: images.length,
 		canNavigate,
@@ -215,6 +216,13 @@ export default function ProjectImageLightbox({
 					exit={{ opacity: 0 }}
 					transition={{ duration: 0.2 }}
 				>
+					{/* Announces paging, like the carousel's. */}
+					<p className="sr-only" aria-live="polite" aria-atomic="true">
+						{`Image ${index + 1} of ${images.length}${
+							current.caption ? `: ${current.caption}` : ""
+						}`}
+					</p>
+
 					{/* Close button — always visible, top-right of the viewport. */}
 					<button
 						ref={closeButtonRef}
