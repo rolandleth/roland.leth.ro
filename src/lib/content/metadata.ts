@@ -1,6 +1,9 @@
 import { blankToNull } from "@/lib/utils/format"
 import type { Metadata } from "next"
 
+/** The name every page title ends in. */
+export const SITE_NAME = "Roland Leth"
+
 /**
  * Site-wide `openGraph` fields, spread by both the root layout and every page
  * built here.
@@ -14,7 +17,7 @@ import type { Metadata } from "next"
  * silently until 2026-08-12.
  */
 export const siteOpenGraph = {
-	siteName: "Roland Leth",
+	siteName: SITE_NAME,
 	locale: "en_US",
 } as const
 
@@ -141,10 +144,8 @@ export interface PageMetadataInput {
  * `"%s | Roland Leth"` template; `openGraph.title` is expanded here because
  * OG fields do not honor the template.
  *
- * If a page's `title` already contains "Roland Leth", do NOT route it through
- * here — use `title: { absolute: "..." }` directly so the layout template
- * doesn't double-brand the result (e.g. "Roland Leth — Foo | Roland Leth").
- * The landing page (`src/app/page.tsx`) is the canonical example.
+ * A title that already contains the name is used as it is, in both places. Post,
+ * guide and project titles are typed in the admin, so one can.
  */
 export function buildPageMetadata(input: PageMetadataInput): Metadata {
 	const {
@@ -161,22 +162,8 @@ export function buildPageMetadata(input: PageMetadataInput): Metadata {
 		canonicalPath,
 	} = input
 
-	// Dev-only guard: the JSDoc above warns about the double-brand pitfall,
-	// but doc-only is regression-prone — a future caller passing a
-	// pre-branded title would silently produce `"Roland Leth — Foo | Roland
-	// Leth"` through the layout template. Throw in dev/test so the
-	// regression surfaces during local work; silent in prod (no behavior
-	// change for already-deployed callers if a slip ever shipped).
-	if (process.env.NODE_ENV !== "production" && title.includes("Roland Leth")) {
-		throw new Error(
-			`[buildPageMetadata] title already contains "Roland Leth"; ` +
-				`pass through \`title: { absolute: "..." }\` instead so the ` +
-				`layout's "%s | Roland Leth" template does not double-brand. ` +
-				`Got: ${JSON.stringify(title)}`
-		)
-	}
-
-	const ogTitle = `${title} | Roland Leth`
+	const isBranded = title.includes(SITE_NAME)
+	const ogTitle = isBranded ? title : `${title} | ${SITE_NAME}`
 	// `image: null` means "this page has no asset", not "this page opts out of a
 	// card", so both null and absent fall through to the site-wide default. A
 	// page that genuinely wants no image would need an explicit opt-out; none
@@ -191,8 +178,7 @@ export function buildPageMetadata(input: PageMetadataInput): Metadata {
 	const resolvedImage = blankToNull(image) ?? defaultOgImage
 
 	// `canonical` and `types` are independent opt-ins, so the object is built up
-	// rather than ternary'd on one of them — and stays `undefined` when none
-	// apply, so callers that want none emit no `alternates` at all. `types`
+	// rather than ternary'd on one of them. `types`
 	// itself holds two independent alternates (markdown export, feed
 	// autodiscovery), so it's assembled the same way.
 	const alternates: NonNullable<Metadata["alternates"]> = {}
@@ -217,10 +203,12 @@ export function buildPageMetadata(input: PageMetadataInput): Metadata {
 	}
 
 	return {
-		title,
+		title: isBranded ? { absolute: title } : title,
 		description,
 		keywords,
-		alternates: Object.keys(alternates).length > 0 ? alternates : undefined,
+		// Left out, not `undefined`: Next takes a present key as this page's own
+		// value, and the layout's feed link would go with it.
+		...(Object.keys(alternates).length > 0 ? { alternates } : {}),
 		openGraph: {
 			...siteOpenGraph,
 			type: type ?? "website",

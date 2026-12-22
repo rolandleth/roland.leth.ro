@@ -2,7 +2,9 @@
 
 import { AnimatePresence, motion } from "framer-motion"
 import { Search, X } from "lucide-react"
-import { useEffect, useRef, useState } from "react"
+import { useRef, useState } from "react"
+import { useClickOutside } from "@/components/ui/useClickOutside"
+import { useReturnFocus } from "@/components/ui/useReturnFocus"
 import SearchForm from "./SearchForm"
 
 interface Props {
@@ -13,22 +15,14 @@ interface Props {
 export default function BlogSectionHeader({ section, label }: Props) {
 	const [isSearching, setIsSearching] = useState(false)
 	const formRef = useRef<HTMLDivElement>(null)
+	const { triggerRef, returnFocus } = useReturnFocus()
 
-	useEffect(() => {
-		if (!isSearching) {
-			return
-		}
+	useClickOutside(formRef, () => setIsSearching(false), isSearching)
 
-		function handleMouseDown(e: MouseEvent) {
-			if (formRef.current && !formRef.current.contains(e.target as Node)) {
-				setIsSearching(false)
-			}
-		}
-
-		document.addEventListener("mousedown", handleMouseDown)
-
-		return () => document.removeEventListener("mousedown", handleMouseDown)
-	}, [isSearching])
+	function handleCancel() {
+		returnFocus()
+		setIsSearching(false)
+	}
 
 	return (
 		<div className="mb-2 flex h-10 items-center">
@@ -47,11 +41,11 @@ export default function BlogSectionHeader({ section, label }: Props) {
 							section={section}
 							placeholder={`Search ${label.toLowerCase()}…`}
 							autoFocus
-							onKeyDownEscape={() => setIsSearching(false)}
+							onKeyDownEscape={handleCancel}
 							action={
 								<button
 									type="button"
-									onClick={() => setIsSearching(false)}
+									onClick={handleCancel}
 									aria-label="Cancel search"
 									className="text-secondary shrink-0 cursor-pointer transition-colors duration-300 hover:text-(--color-accent)"
 								>
@@ -71,6 +65,7 @@ export default function BlogSectionHeader({ section, label }: Props) {
 					>
 						<h1 className="text-3xl font-bold">{label}</h1>
 						<button
+							ref={triggerRef}
 							type="button"
 							onClick={() => setIsSearching(true)}
 							aria-label="Search posts"

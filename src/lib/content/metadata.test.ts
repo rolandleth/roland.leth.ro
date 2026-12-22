@@ -203,9 +203,11 @@ describe("buildPageMetadata", () => {
 
 	// Opt-in, not defaulted to `path`: turning canonicals on site-wide would
 	// assert one for pages nobody has audited for multi-path reachability.
-	it("emits no alternates at all when neither canonical nor markdown is given", () => {
+	it("emits no alternates key when neither canonical nor markdown is given", () => {
+		// The key itself has to be absent: Next treats `alternates: undefined` as
+		// a value, and drops the feed link the layout sets for every page.
 		const meta = buildPageMetadata({ title: "x", path: "/x" })
-		expect(meta.alternates).toBeUndefined()
+		expect(meta).not.toHaveProperty("alternates")
 	})
 
 	it("carries canonical and markdown alternates together", () => {
@@ -256,23 +258,21 @@ describe("buildPageMetadata", () => {
 		])
 	})
 
-	// Dev-only guard: the layout applies a `"%s | Roland Leth"` template to
-	// `metadata.title`, so a caller routing a pre-branded title through this
-	// helper would silently produce `"Roland Leth — Foo | Roland Leth"`. The
-	// throw surfaces the misuse in dev/test where it can be caught locally,
-	// without changing prod behavior.
-	describe("double-brand dev guard", () => {
-		it("throws when title contains 'Roland Leth' (dev/test)", () => {
-			expect(() =>
-				buildPageMetadata({ title: "Roland Leth — Apps", path: "/" })
-			).toThrow(/already contains "Roland Leth"/)
-		})
+	// The layout adds "| Roland Leth" to every plain title. Titles come from the
+	// database too, so one can carry the name already.
+	it("doesn't add the name to a title that has it", () => {
+		const meta = buildPageMetadata({ title: "Roland Leth — Apps", path: "/" })
 
-		it("does not throw for an unbranded title", () => {
-			expect(() =>
-				buildPageMetadata({ title: "Apps", path: "/apps" })
-			).not.toThrow()
-		})
+		expect(meta.title).toEqual({ absolute: "Roland Leth — Apps" })
+		expect(meta.openGraph?.title).toBe("Roland Leth — Apps")
+		expect(meta.twitter?.title).toBe("Roland Leth — Apps")
+	})
+
+	it("leaves any other title to the layout's template", () => {
+		const meta = buildPageMetadata({ title: "Apps", path: "/apps" })
+
+		expect(meta.title).toBe("Apps")
+		expect(meta.openGraph?.title).toBe("Apps | Roland Leth")
 	})
 })
 

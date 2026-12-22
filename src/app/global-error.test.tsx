@@ -11,25 +11,25 @@ beforeEach(() => {
 
 describe("GlobalError", () => {
 	it("renders the title", () => {
-		render(<GlobalError error={new Error("boom")} reset={vi.fn()} />)
+		render(<GlobalError error={new Error("boom")} retry={vi.fn()} />)
 
 		expect(
 			screen.getByRole("heading", { name: /something went wrong/i })
 		).toBeInTheDocument()
 	})
 
-	it("invokes reset when the user clicks Try again", async () => {
-		const reset = vi.fn()
-		render(<GlobalError error={new Error("boom")} reset={reset} />)
+	it("fetches the page again when the user clicks Try again", async () => {
+		const retry = vi.fn()
+		render(<GlobalError error={new Error("boom")} retry={retry} />)
 
 		await user.click(screen.getByRole("button", { name: /try again/i }))
 
-		expect(reset).toHaveBeenCalledTimes(1)
+		expect(retry).toHaveBeenCalledTimes(1)
 	})
 
 	it("logs the error to the console for debugging", () => {
 		const error = new Error("boom")
-		render(<GlobalError error={error} reset={vi.fn()} />)
+		render(<GlobalError error={error} retry={vi.fn()} />)
 
 		expect(console.error).toHaveBeenCalledWith("[app:global-error]", error)
 	})
@@ -40,7 +40,7 @@ describe("GlobalError", () => {
 		const error = Object.assign(new Error("boom"), {
 			digest: "abc123def456abcdef0123456789",
 		})
-		const { container } = render(<GlobalError error={error} reset={vi.fn()} />)
+		const { container } = render(<GlobalError error={error} retry={vi.fn()} />)
 
 		expect(container.textContent).not.toContain(error.digest)
 		expect(container.textContent).not.toMatch(/[a-f0-9]{8,}/)

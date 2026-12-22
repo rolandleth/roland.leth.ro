@@ -13,6 +13,10 @@ import {
 	yearFromDatetime,
 } from "@/lib/utils/format"
 import { PAGE_SIZE } from "@/lib/utils/pagination"
+import {
+	MIN_SEARCH_QUERY_LENGTH,
+	normalizeSearchQuery,
+} from "@/lib/utils/searchQuery"
 
 // "Is this post live yet?" is answered in two places in this file, and the split
 // is deliberate but easy to misread. The list and search paths ask Postgres, via
@@ -681,29 +685,31 @@ export interface PostSearchResult {
 	section: Section
 	datetime: string
 	readingTime: string | null
-	body: string
 }
 
-// Below this length, the ILIKE substring scan over `body` is essentially a
-// full-table scan with millions of needless comparisons. Two characters is the
-// shortest term that produces meaningful matches (single letters generate
-// thousands of hits anyway).
-const MIN_SEARCH_TERM_LENGTH = 2
+export interface PostSearchResults {
+	/** The newest matches, at most `SEARCH_RESULT_LIMIT`. */
+	posts: PostSearchResult[]
+	hasMore: boolean
+}
 
-/** Full-text search across title and body for published posts in a section. */
+/** Search is public and uncached, so one request can't ask for every post. */
+export const SEARCH_RESULT_LIMIT = 50
+
+/** Substring search across title and body for published posts in a section. */
 export async function searchPosts(
 	section: Section,
 	query: string
-): Promise<PostSearchResult[]> {
-	const term = query.trim()
+): Promise<PostSearchResults> {
+	const term = normalizeSearchQuery(query)
 
-	if (term.length < MIN_SEARCH_TERM_LENGTH) {
-		return []
+	if (term.length < MIN_SEARCH_QUERY_LENGTH) {
+		return { posts: [], hasMore: false }
 	}
 
 	const now = currentDatetimeString()
 
-	return prisma.post.findMany({
+	const matches = await prisma.post.findMany({
 		where: {
 			AND: [
 				publishedWhere(section, now),
@@ -721,10 +727,16 @@ export async function searchPosts(
 			section: true,
 			datetime: true,
 			readingTime: true,
-			body: true,
 		},
 		orderBy: { datetime: "desc" },
+		// One past the limit tells "exactly the limit" from "more than it".
+		take: SEARCH_RESULT_LIMIT + 1,
 	})
+
+	return {
+		posts: matches.slice(0, SEARCH_RESULT_LIMIT),
+		hasMore: matches.length > SEARCH_RESULT_LIMIT,
+	}
 }
 
 /** Identifies one post for a targeted detail-tag bust. */
