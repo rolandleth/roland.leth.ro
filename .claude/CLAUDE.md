@@ -269,7 +269,9 @@ blobs its body names are deleted, because that prefix can belong to another
 post with the same slug. Before any post media delete, here and in the import's
 sweep, the posts table is asked which of the blobs another post's body still
 names, and those stay: a moved post links into its old prefix, and two posts can
-share one content-addressed file. A failed check deletes nothing. The cleanup
+share one content-addressed file. A project's media gets a wider check
+(`src/lib/db/projectMediaReferences.ts`): posts, guides, topic hubs and other
+projects. A failed check deletes nothing. The cleanup
 runs after the row is gone and never fails the delete; a failure is a warning in
 the route's log, with how many blobs went before it. Files uploaded through
 the admin have UUID keys at the store root and are left to
@@ -392,6 +394,8 @@ regenerate has the same effect as the scheduled run**. Three ways, narrowest fir
    A page named in the panel is dropped at once, so naming one that was deleted
    or unpublished clears it; the "All" buttons only mark pages stale, and a
    removed page can survive them (`detailRevalidationProfile` has the reason).
+   The panel names every entry that has no row, since a typo looks like a
+   deleted page.
 3. Purge the cache or redeploy from the Vercel dashboard. Works, but drops every
    unrelated cached page too, so the whole site cold-renders on next hit.
 

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
+import { prisma } from "@/lib/db/db"
 import { revalidateGuideSlugs } from "@/lib/db/guideRevalidation"
 import { revalidateAllGuides } from "@/lib/db/guides"
 import { expirePost, revalidateAllPosts } from "@/lib/db/posts"
@@ -11,6 +12,13 @@ vi.mock("@/lib/api/requireAdmin", async () => {
 	return requireAdminMockFactory()
 })
 
+vi.mock("@/lib/db/db", () => ({
+	prisma: {
+		post: { findMany: vi.fn() },
+		project: { findMany: vi.fn() },
+		guideTopic: { findMany: vi.fn() },
+	},
+}))
 vi.mock("@/lib/db/posts", () => ({
 	expirePost: vi.fn(),
 	revalidateAllPosts: vi.fn(),
@@ -38,6 +46,14 @@ function post(body: unknown): Promise<Response> {
 
 beforeEach(() => {
 	vi.clearAllMocks()
+	// The rows the entries above name, so nothing is unknown by default.
+	vi.mocked(prisma.post.findMany).mockResolvedValue([
+		{ section: "tech", slug: "ok" },
+	] as never)
+	vi.mocked(prisma.project.findMany).mockResolvedValue([
+		{ slug: "capsule" },
+	] as never)
+	vi.mocked(prisma.guideTopic.findMany).mockResolvedValue([])
 })
 
 describe("POST /api/admin/revalidate", () => {
@@ -81,6 +97,7 @@ describe("POST /api/admin/revalidate", () => {
 					reason: "post entries must be section/slug",
 				},
 			},
+			unmatched: {},
 			errors: {},
 		})
 	})
@@ -112,6 +129,7 @@ describe("POST /api/admin/revalidate", () => {
 			ok: true,
 			applied: { posts: ["tech/ok"], projects: ["capsule"] },
 			skipped: {},
+			unmatched: {},
 			errors: {},
 		})
 	})
@@ -140,6 +158,7 @@ describe("POST /api/admin/revalidate", () => {
 			ok: true,
 			applied: { guides: "all" },
 			skipped: {},
+			unmatched: {},
 			errors: {},
 		})
 	})
@@ -152,6 +171,48 @@ describe("POST /api/admin/revalidate", () => {
 			"making-better-decisions",
 		])
 		expect(vi.mocked(revalidateAllGuides)).not.toHaveBeenCalled()
+	})
+
+	it("drops entries no row has, and names them", async () => {
+		// A deleted page is cleared by naming it, and a typo looks the same.
+		vi.mocked(prisma.post.findMany).mockResolvedValue([
+			{ section: "life", slug: "gone" },
+		] as never)
+		vi.mocked(prisma.project.findMany).mockResolvedValue([
+			{ slug: "capsule" },
+		] as never)
+		vi.mocked(revalidateGuideSlugs).mockResolvedValueOnce(["a-guide"])
+		vi.mocked(prisma.guideTopic.findMany).mockResolvedValue([
+			{ slug: "a-hub" },
+		] as never)
+
+		const response = await post({
+			posts: ["tech/gone"],
+			projects: ["capsule", "capsul"],
+			guides: ["a-guide", "a-hub", "a-tpyo"],
+		})
+		const body = await response.json()
+
+		expect(expirePost).toHaveBeenCalledWith({ section: "tech", slug: "gone" })
+		expect(expireProject).toHaveBeenCalledWith("capsul")
+		expect(body.ok).toBe(true)
+		expect(body.unmatched).toEqual({
+			posts: ["tech/gone"],
+			projects: ["capsul"],
+			guides: ["a-tpyo"],
+		})
+	})
+
+	it("still reports the busts when the check for unknown entries fails", async () => {
+		vi.mocked(prisma.project.findMany).mockRejectedValue(new Error("db down"))
+
+		const response = await post({ projects: ["capsule"] })
+
+		expect(response.status).toBe(200)
+		expect(await response.json()).toMatchObject({
+			applied: { projects: ["capsule"] },
+			unmatched: {},
+		})
 	})
 
 	it("400s when neither field is provided", async () => {

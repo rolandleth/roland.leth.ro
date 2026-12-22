@@ -145,6 +145,57 @@ describe("PostBulkImport — submit", () => {
 		expect(screen.getByText("2026-10-18-Dupe.md")).toBeInTheDocument()
 		expect(screen.queryByText(/ready to import/)).not.toBeInTheDocument()
 		expect(refresh).toHaveBeenCalledTimes(1)
+		// Emptied, so picking the same file again counts as a change.
+		expect(filesInput()).toHaveProperty("files.length", 0)
+	})
+
+	it("lists every skipped file when two share a name", async () => {
+		mockFetchOk({
+			created: 0,
+			skipped: [
+				{ filename: VALID_NAME, reason: "Slug taken" },
+				{ filename: VALID_NAME, reason: "Missing slug" },
+			],
+		})
+		render(<PostBulkImport />)
+
+		await user.upload(filesInput(), [markdownFile(VALID_NAME)])
+		await user.click(submitButton())
+
+		expect(await screen.findByText(/slug taken/i)).toBeInTheDocument()
+		expect(screen.getByText(/missing slug/i)).toBeInTheDocument()
+		expect(vi.mocked(console.error)).not.toHaveBeenCalled()
+	})
+
+	it("skips a file the browser can't read and sends the rest", async () => {
+		mockFetchOk({ created: 1, skipped: [] })
+		const gone = markdownFile("2026-10-18-Gone.md")
+		vi.spyOn(gone, "text").mockRejectedValue(new Error("NotReadableError"))
+		render(<PostBulkImport />)
+
+		await user.upload(filesInput(), [gone, markdownFile(VALID_NAME, "Hello")])
+		await user.click(submitButton())
+
+		expect(await screen.findByText("Created 1 post")).toBeInTheDocument()
+		expect(screen.getByText("2026-10-18-Gone.md")).toBeInTheDocument()
+		expect(sentBody().files).toEqual([
+			{ filename: VALID_NAME, content: "Hello" },
+		])
+	})
+
+	it("sends nothing when no file can be read", async () => {
+		mockFetchOk({ created: 0, skipped: [] })
+		const gone = markdownFile(VALID_NAME)
+		vi.spyOn(gone, "text").mockRejectedValue(new Error("NotReadableError"))
+		render(<PostBulkImport />)
+
+		await user.upload(filesInput(), [gone])
+		await user.click(submitButton())
+
+		expect(
+			await screen.findByText(/couldn't read any of the files/)
+		).toBeInTheDocument()
+		expect(fetch).not.toHaveBeenCalled()
 	})
 
 	it("doesn't refresh when it created nothing", async () => {

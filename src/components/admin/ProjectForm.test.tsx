@@ -779,12 +779,43 @@ describe("ProjectForm — edit mode", () => {
 // #region sortOrder display state
 
 describe("ProjectForm — sortOrder field", () => {
-	it("commits a valid digit-only value to the payload", async () => {
+	it.each([
+		["left empty", "", undefined],
+		["given a position", "1", 0],
+	])(
+		"puts a new project last unless given a position: %s",
+		async (_case, typed, expected) => {
+			mockRouter()
+			mockFetchOk()
+
+			render(<ProjectForm />)
+			await fillRequiredFields()
+			const sortOrder = screen.getByLabelText(/sort order/i)
+			expect(sortOrder).toHaveValue(null)
+
+			// Typed and cleared first: empty again still means last.
+			await user.type(sortOrder, "7")
+			await user.clear(sortOrder)
+
+			if (typed !== "") {
+				await user.type(sortOrder, typed)
+			}
+
+			await clickSave()
+
+			await waitFor(() => expect(global.fetch).toHaveBeenCalledOnce())
+			const [, options] = vi.mocked(global.fetch).mock.calls[0]
+			expect(JSON.parse(String(options?.body)).sortOrder).toBe(expected)
+		}
+	)
+
+	it("commits a valid position to the payload, counted from 1 as in the list", async () => {
 		mockRouter()
 		mockFetchOk()
 
 		render(<ProjectForm initialData={initialData} />)
 		const sortOrder = screen.getByLabelText<HTMLInputElement>(/sort order/i)
+		expect(sortOrder).toHaveValue(initialData.sortOrder + 1)
 		await user.clear(sortOrder)
 		await user.type(sortOrder, "5")
 		await clickSave()
@@ -792,7 +823,7 @@ describe("ProjectForm — sortOrder field", () => {
 		await waitFor(() => expect(global.fetch).toHaveBeenCalledOnce())
 		const [, options] = (global.fetch as ReturnType<typeof vi.fn>).mock.calls[0]
 		const payload = JSON.parse(options.body)
-		expect(payload.sortOrder).toBe(5)
+		expect(payload.sortOrder).toBe(4)
 	})
 
 	it("does not silently coerce invalid input to 0 (regression: empty + tab)", async () => {
@@ -808,7 +839,7 @@ describe("ProjectForm — sortOrder field", () => {
 		// Tab away to trigger blur and snap-back.
 		await user.tab()
 
-		expect(sortOrder.value).toBe(String(initialData.sortOrder))
+		expect(sortOrder.value).toBe(String(initialData.sortOrder + 1))
 
 		await clickSave()
 		await waitFor(() => expect(global.fetch).toHaveBeenCalledOnce())
@@ -818,11 +849,8 @@ describe("ProjectForm — sortOrder field", () => {
 	})
 
 	it("submits the latest typed value when a digit-only edit precedes submit without blur", async () => {
-		// Regression for the submit-before-blur race: user types `"5"` (commits
-		// 5 via `onChange`), but the submit path must re-snap from
-		// `sortOrderText` rather than trusting prior `state.sortOrder`. This
-		// is the happy case — verifying the re-snap doesn't break the
-		// already-committed value.
+		// Submit can fire before blur. A valid position is committed as it's
+		// typed, so it ships either way.
 		mockRouter()
 		mockFetchOk()
 
@@ -836,16 +864,10 @@ describe("ProjectForm — sortOrder field", () => {
 		await waitFor(() => expect(global.fetch).toHaveBeenCalledOnce())
 		const [, options] = (global.fetch as ReturnType<typeof vi.fn>).mock.calls[0]
 		const payload = JSON.parse(options.body)
-		expect(payload.sortOrder).toBe(5)
+		expect(payload.sortOrder).toBe(4)
 	})
 
-	it("does not submit a stale committed value when text is cleared without blur", async () => {
-		// Regression for the submit-before-blur race: type `"5"` (commits 5),
-		// then delete to `""` (no commit — `onChange` only writes state for
-		// digit-only input). Pre-fix: submit shipped the stale `5`. Post-fix:
-		// submit re-snaps from `sortOrderText` ("") and falls back to the
-		// already-committed value (still 5 because the empty isn't valid).
-		// Net effect either way is the user sees the snap-back in the input.
+	it("shows the position it ships when the text is cleared without blur", async () => {
 		mockRouter()
 		mockFetchOk()
 
@@ -860,10 +882,9 @@ describe("ProjectForm — sortOrder field", () => {
 		await waitFor(() => expect(global.fetch).toHaveBeenCalledOnce())
 		const [, options] = (global.fetch as ReturnType<typeof vi.fn>).mock.calls[0]
 		const payload = JSON.parse(options.body)
-		// The submit re-snaps from `sortOrderText` (""); since that's not a
-		// digit string, it falls back to `state.sortOrder` (still 5 from the
-		// earlier valid edit). The visible input also snaps back to "5".
-		expect(payload.sortOrder).toBe(5)
+		// The last valid edit ships (position 5, stored as 4), and the visible
+		// input snaps back to it, so the two agree.
+		expect(payload.sortOrder).toBe(4)
 		expect(sortOrder.value).toBe("5")
 	})
 })

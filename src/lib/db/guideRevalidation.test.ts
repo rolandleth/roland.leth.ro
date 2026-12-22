@@ -7,6 +7,7 @@ import {
 import {
 	expireGuide,
 	expireGuideTopic,
+	revalidateAllGuides,
 	revalidateGuideTopic,
 } from "@/lib/db/guides"
 
@@ -20,6 +21,7 @@ vi.mock("@/lib/db/db", () => ({
 vi.mock("@/lib/db/guides", () => ({
 	expireGuide: vi.fn(),
 	expireGuideTopic: vi.fn(),
+	revalidateAllGuides: vi.fn(),
 	revalidateGuideTopic: vi.fn(),
 }))
 
@@ -88,6 +90,23 @@ describe("revalidateTopicsById", () => {
 		await revalidateTopicsById([])
 
 		expect(prisma.guideTopic.findMany).not.toHaveBeenCalled()
+	})
+
+	it("marks every guide page stale, instead of throwing, when the lookup fails", async () => {
+		// The callers have already written the guide; a throw would answer 500.
+		vi.mocked(prisma.guideTopic.findMany).mockRejectedValue(
+			new Error("db down")
+		)
+		const error = vi.spyOn(console, "error").mockImplementation(() => {})
+
+		expect(await revalidateTopicsById([1])).toBe(0)
+		expect(revalidateAllGuides).toHaveBeenCalledOnce()
+		expect(error).toHaveBeenCalledWith(
+			expect.stringContaining("hub lookup failed"),
+			expect.any(Error)
+		)
+
+		error.mockRestore()
 	})
 
 	// A stale topic reference (a hub deleted between the caller's read and this

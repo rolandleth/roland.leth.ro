@@ -137,6 +137,8 @@ describe("PUT /api/admin/projects/[id]", () => {
 				findUnique: vi.mocked(prisma.project.findUnique),
 				update: vi.mocked(prisma.project.update),
 				updateMany,
+				// The last of the stored positions.
+				aggregate: vi.fn().mockResolvedValue({ _max: { sortOrder: 8 } }),
 			},
 			projectSection: { deleteMany: vi.fn() },
 			projectLink: { deleteMany: vi.fn() },
@@ -368,6 +370,29 @@ describe("PUT /api/admin/projects/[id]", () => {
 			data: { sortOrder: { decrement: 1 } },
 		})
 	})
+
+	it.each([9, 9_999_999_999])(
+		"takes a position past the last project (%s) as the last one",
+		async (sortOrder) => {
+			vi.mocked(prisma.project.findUnique).mockResolvedValue(existingProject) // sortOrder: 3
+			vi.mocked(prisma.project.update).mockResolvedValue(existingProject)
+			const updateMany = vi.fn()
+			vi.mocked(prisma.$transaction).mockImplementation(
+				async (fn: (tx: Prisma.TransactionClient) => Promise<unknown>) =>
+					fn(makeTx(updateMany))
+			)
+
+			await PUT(putRequest("1", { sortOrder }), params("1"))
+
+			expect(updateMany).toHaveBeenCalledWith({
+				where: { id: { not: 1 }, sortOrder: { gt: 3, lte: 8 } },
+				data: { sortOrder: { decrement: 1 } },
+			})
+			expect(
+				vi.mocked(prisma.project.update).mock.calls[0][0].data.sortOrder
+			).toBe(8)
+		}
+	)
 
 	it("does not shift when sortOrder is unchanged", async () => {
 		vi.mocked(prisma.project.findUnique).mockResolvedValue(existingProject) // sortOrder: 3

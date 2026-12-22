@@ -13,10 +13,13 @@ vi.mock("next/navigation", () => ({
 
 function mockRouter() {
 	const push = vi.fn()
-	vi.mocked(useRouter).mockReturnValue({ push } as unknown as ReturnType<
-		typeof useRouter
-	>)
-	return { push }
+	const refresh = vi.fn()
+	vi.mocked(useRouter).mockReturnValue({
+		push,
+		refresh,
+	} as unknown as ReturnType<typeof useRouter>)
+
+	return { push, refresh }
 }
 
 beforeEach(() => {
@@ -24,15 +27,24 @@ beforeEach(() => {
 })
 
 describe("AdminNav — handleLogout", () => {
-	it("redirects to /admin/login on a successful logout", async () => {
-		const { push } = mockRouter()
-		global.fetch = vi.fn().mockResolvedValue({ ok: true, status: 200 })
+	it.each([
+		["a successful logout", { ok: true, status: 200 }],
+		["a session that had already expired", { ok: false, status: 401 }],
+	])(
+		"redirects to /admin/login, drops the cached admin pages and stays locked on %s",
+		async (_case, response) => {
+			const { push, refresh } = mockRouter()
+			global.fetch = vi.fn().mockResolvedValue(response)
 
-		render(<AdminNav />)
-		await user.click(screen.getByRole("button", { name: /logout/i }))
+			render(<AdminNav />)
+			const button = screen.getByRole("button", { name: /logout/i })
+			await user.click(button)
 
-		await waitFor(() => expect(push).toHaveBeenCalledWith("/admin/login"))
-	})
+			await waitFor(() => expect(push).toHaveBeenCalledWith("/admin/login"))
+			expect(refresh).toHaveBeenCalledOnce()
+			expect(button).toBeDisabled()
+		}
+	)
 
 	it("stays when a form has unsaved changes and the admin cancels", async () => {
 		// Logout is a button, so the form's link guard never sees it.

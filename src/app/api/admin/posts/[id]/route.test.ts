@@ -1,7 +1,7 @@
 import { revalidateTag } from "next/cache"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { cleanUpPostMedia } from "@/lib/api/mediaCleanup"
-import { isPrismaNotFound, prisma } from "@/lib/db/db"
+import { isPrismaNotFound, isPrismaUniqueConstraint, prisma } from "@/lib/db/db"
 import { DELETE, GET, PUT } from "./route"
 import type { Prisma } from "@/generated/prisma/client"
 
@@ -33,6 +33,7 @@ vi.mock("@/lib/db/db", () => ({
 		$transaction: vi.fn(),
 	},
 	isPrismaNotFound: vi.fn(),
+	isPrismaUniqueConstraint: vi.fn(),
 }))
 
 // ---------------------------------------------------------------------------
@@ -69,6 +70,7 @@ const existingPost = {
 beforeEach(() => {
 	vi.resetAllMocks()
 	vi.mocked(isPrismaNotFound).mockReturnValue(false)
+	vi.mocked(isPrismaUniqueConstraint).mockReturnValue(false)
 })
 
 // ---------------------------------------------------------------------------
@@ -218,6 +220,19 @@ describe("PUT /api/admin/posts/[id]", () => {
 
 		const response = await PUT(putRequest("1", { title: "T" }), params("1"))
 		expect(response.status).toBe(404)
+	})
+
+	it("returns 409 when a section move lands on a taken slug", async () => {
+		vi.mocked(isPrismaUniqueConstraint).mockReturnValue(true)
+		vi.mocked(prisma.post.update).mockRejectedValue({ code: "P2002" })
+
+		const response = await PUT(
+			putRequest("1", { section: "life" }),
+			params("1")
+		)
+
+		expect(response.status).toBe(409)
+		expect((await response.json()).error).toMatch(/already has a post/)
 	})
 
 	it("returns 500 on an unexpected prisma error", async () => {

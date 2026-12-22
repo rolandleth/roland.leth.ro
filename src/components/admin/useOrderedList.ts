@@ -61,7 +61,7 @@ export function useOrderedList<T extends OrderedItem>(
 
 			onChange((previous) => [
 				...previous,
-				{ ...fields, _key: key, sortOrder: previous.length } as T,
+				{ ...fields, _key: key, sortOrder: nextSortOrder(previous) } as T,
 			])
 		},
 		[onChange]
@@ -114,4 +114,12 @@ export function useOrderedList<T extends OrderedItem>(
 	)
 
 	return { add, update, remove, move }
+}
+
+/**
+ * One past the highest `sortOrder`, not the list's length: a manifest can number
+ * its items from 1, and the length would then tie with the last item.
+ */
+function nextSortOrder(items: readonly OrderedItem[]): number {
+	return items.reduce((next, item) => Math.max(next, item.sortOrder + 1), 0)
 }

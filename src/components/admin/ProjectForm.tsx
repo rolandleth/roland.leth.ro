@@ -2,6 +2,7 @@
 
 import { useId, useState } from "react"
 import AdminForm from "@/components/admin/AdminForm"
+import CharacterCount from "@/components/admin/CharacterCount"
 import ErrorMessage from "@/components/admin/ErrorMessage"
 import FaqManager, { type FaqItem } from "@/components/admin/FaqManager"
 import ImageUpload from "@/components/admin/ImageUpload"
@@ -38,6 +39,7 @@ import {
 	PRODUCT_PAGE_TEXT_LIMITS,
 	type ProductPageTextKey,
 } from "@/lib/api/schemas"
+import { collapseWhitespace } from "@/lib/content/descriptionRules"
 import { followTitleSlug } from "@/lib/utils/format"
 import { isPlacementOverridden } from "@/lib/utils/projectsGallery"
 
@@ -74,7 +76,7 @@ interface Props {
 
 /**
  * How the form shows each product-page text field, all optional on the page
- * and all plain strings in the form; each input's `maxLength` comes from
+ * and all plain strings in the form; each input's counter takes its cap from
  * `PRODUCT_PAGE_TEXT_LIMITS`. A `Record`, so a field the schema adds fails the
  * build until it has a label here. `plans`, `palette` and `offers` are
  * manifest-only and never sent from here, so a save leaves what the import
@@ -119,6 +121,28 @@ function textOrNull(value: string): string | null {
 	return trimmed === "" ? null : trimmed
 }
 
+/** A stored 0-indexed `sortOrder` as the position the list shows, from 1. */
+function positionText(sortOrder: number | null): string {
+	return sortOrder == null ? "" : String(sortOrder + 1)
+}
+
+/**
+ * The length the schema measures: it collapses the meta description's
+ * whitespace, and only trims the other fields.
+ */
+function storedTextLength(key: ProductPageField, value: string): number {
+	return key === "metaDescription"
+		? collapseWhitespace(value).length
+		: value.trim().length
+}
+
+function isProductPageTextOverCap(
+	key: ProductPageField,
+	value: string
+): boolean {
+	return storedTextLength(key, value) > PRODUCT_PAGE_TEXT_LIMITS[key]
+}
+
 /**
  * Builds one value per product-page field. The cast is the one place the keys
  * are trusted: `Object.fromEntries` types its result as a string-keyed record,
@@ -151,7 +175,8 @@ type ProjectPayload = {
 	status: ProjectStatus
 	isOwnApp: boolean
 	date: string | null
-	sortOrder: number
+	/** Left out, the API puts a new project last. */
+	sortOrder?: number
 	sections: (Omit<SectionItem, "_key" | "images"> & {
 		images: (Omit<SectionImage, "_key" | "alt"> & { alt: string | null })[]
 	})[]
@@ -178,7 +203,8 @@ interface FormState {
 	platformTags: PlatformTag[]
 	role: string
 	date: string
-	sortOrder: number
+	/** 0-indexed, as stored. Null, on create only, puts the project last. */
+	sortOrder: number | null
 	accentColor: string
 	summary: string
 	icon: string
@@ -230,7 +256,7 @@ export default function ProjectForm({ initialData }: Props) {
 			platformTags: initialData?.platformTags ?? [],
 			role: initialData?.role ?? "",
 			date: initialData?.date ?? "",
-			sortOrder: initialData?.sortOrder ?? 0,
+			sortOrder: initialData?.sortOrder ?? null,
 			accentColor: initialData?.accentColor ?? "",
 			summary: initialData?.summary ?? "",
 			icon: initialData?.icon ?? "",
@@ -262,12 +288,11 @@ export default function ProjectForm({ initialData }: Props) {
 
 	// Tracks the literal text in the sortOrder input so the user sees what
 	// they typed during edits (including transient invalid states like `""`
-	// while clearing). Committed `state.sortOrder` only updates on valid
-	// digit-only input; on blur, invalid text snaps back to the committed
-	// value. Mirrors the contract in `ProjectSortOrderInput.handleBlur` —
-	// without this, invalid input silently coerced to `0` and erased the
-	// previous value.
-	const initialSortOrderText = String(initialData?.sortOrder ?? 0)
+	// while clearing). Committed `state.sortOrder` only updates on a valid
+	// position; on blur, invalid text snaps back to the committed value.
+	// Mirrors the contract in `ProjectSortOrderInput.handleBlur`, the 1-indexed
+	// display included. On create an empty field is valid: it means last.
+	const initialSortOrderText = positionText(initialData?.sortOrder ?? null)
 	const [sortOrderText, setSortOrderText] = useState(initialSortOrderText)
 	// The sort-order text counts on its own: an invalid value typed but not
 	// yet committed to `state.sortOrder` is still an edit. So does an upload in
@@ -290,19 +315,10 @@ export default function ProjectForm({ initialData }: Props) {
 	async function handleSubmit(e: React.SyntheticEvent<HTMLFormElement>) {
 		e.preventDefault()
 
-		// Re-snap from `sortOrderText` before submitting: blur is the normal
-		// commit path, but submit can fire before blur (Enter inside another
-		// input, or a click on Save while sortOrder still has focus and
-		// transient invalid text). Without this, the stale committed
-		// `state.sortOrder` would ship — e.g. user typed `"5"` (commits 5),
-		// then deleted to `""` (no commit), then clicked Save → 5 silently
-		// submitted. Apply the same digit-only-or-snap-back rule the blur
-		// handler uses.
-		const trimmedSortOrder = sortOrderText.trim()
-		const sortOrder = /^\d+$/.test(trimmedSortOrder)
-			? Number(trimmedSortOrder)
-			: state.sortOrder
-		setSortOrderText(String(sortOrder))
+		// Submit can fire before blur (Enter inside the input), so the visible text
+		// snaps to the value that ships here too.
+		const { sortOrder } = state
+		setSortOrderText(positionText(sortOrder))
 
 		// Platform-picker gate. The picker is a chip group with no native
 		// `required` attribute to bind, so the form is the only place that can
@@ -316,6 +332,24 @@ export default function ProjectForm({ initialData }: Props) {
 
 		if (state.platformTags.length === 0) {
 			setValidationError("Pick at least one platform tag.")
+			return
+		}
+
+		// Named in the message rather than a disabled Save: the field can be in the
+		// "Product page" group, which another page layout hides.
+		const overCapField = PRODUCT_PAGE_TEXT_KEYS.find((key) =>
+			isProductPageTextOverCap(key, state.productPage[key])
+		)
+
+		if (overCapField != null) {
+			const { label } = PRODUCT_PAGE_FIELDS[overCapField]
+			const isHidden =
+				overCapField !== EVERY_LAYOUT_FIELD &&
+				state.pageLayout !== ProjectPageLayout.product
+			setValidationError(
+				`${label}: over ${PRODUCT_PAGE_TEXT_LIMITS[overCapField]} characters. Shorten it to save.` +
+					(isHidden ? " The field shows with the product page layout." : "")
+			)
 			return
 		}
 
@@ -339,7 +373,7 @@ export default function ProjectForm({ initialData }: Props) {
 			isOwnApp: state.isOwnApp,
 			...mapProductPageFields((key) => textOrNull(state.productPage[key])),
 			date: state.date || null,
-			sortOrder,
+			...(sortOrder == null ? {} : { sortOrder }),
 			// Strip the client-only `_key` from sections, their nested images,
 			// and links before sending. An empty alt goes out as null: stored as
 			// "", it would make the image decorative on the page.
@@ -369,8 +403,10 @@ export default function ProjectForm({ initialData }: Props) {
 				const { value } = e.target
 
 				updateField("productPage", (prev) => ({ ...prev, [key]: value }))
+				setValidationError(null)
 			},
-			maxLength: PRODUCT_PAGE_TEXT_LIMITS[key],
+			"aria-invalid": isProductPageTextOverCap(key, state.productPage[key]),
+			"aria-describedby": `${id}-count`,
 			className: "admin-input",
 		}
 
@@ -385,6 +421,12 @@ export default function ProjectForm({ initialData }: Props) {
 				) : (
 					<input type="text" {...inputProps} />
 				)}
+
+				<CharacterCount
+					id={`${id}-count`}
+					length={storedTextLength(key, state.productPage[key])}
+					max={PRODUCT_PAGE_TEXT_LIMITS[key]}
+				/>
 			</div>
 		)
 	}
@@ -446,7 +488,6 @@ export default function ProjectForm({ initialData }: Props) {
 					onChange={(v) => setField("role", v)}
 					presets={ROLE_OPTIONS}
 					presetLabel="Select a role…"
-					required
 				/>
 			</div>
 
@@ -474,28 +515,25 @@ export default function ProjectForm({ initialData }: Props) {
 				<input
 					id="sortOrder"
 					type="number"
-					min={0}
+					min={1}
+					placeholder={isEditing ? undefined : "Last"}
 					value={sortOrderText}
 					onChange={(e) => {
 						// Echo what the user typed so transient invalid states (e.g.
 						// `""` mid-edit) don't get clobbered by the controlled value.
-						// Only commit valid non-negative integers to `state.sortOrder`;
-						// invalid input is held in the display until blur.
-						const raw = e.target.value
-						setSortOrderText(raw)
-						if (/^\d+$/.test(raw)) {
-							setField("sortOrder", Number(raw))
+						// Invalid input is held in the display until blur.
+						const text = e.target.value
+						setSortOrderText(text)
+
+						if (/^[1-9]\d*$/.test(text)) {
+							setField("sortOrder", Number(text) - 1)
+						} else if (text === "" && !isEditing) {
+							setField("sortOrder", null)
 						}
 					}}
-					onBlur={() => {
-						// Snap the visible text back to the last committed value if the
-						// user left the input in an invalid state. Mirrors
-						// `ProjectSortOrderInput.handleBlur`. Without this, the input
-						// could keep showing `"3.7"` while state holds the prior value.
-						if (!/^\d+$/.test(sortOrderText.trim())) {
-							setSortOrderText(String(state.sortOrder))
-						}
-					}}
+					// Without this, the input could keep showing `"3.7"` while state
+					// holds the prior value.
+					onBlur={() => setSortOrderText(positionText(state.sortOrder))}
 					className="admin-input"
 				/>
 			</div>

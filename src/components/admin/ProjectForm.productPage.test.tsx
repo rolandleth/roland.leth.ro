@@ -191,18 +191,67 @@ describe("ProjectForm — product page group", () => {
 	})
 
 	it.each([
-		["Meta description (defaults to the summary)", "160"],
-		["Hero eyebrow", "80"],
-		["Hero headline", "80"],
-		["Hero image alt text", "300"],
-		["Store button note", "120"],
-		["Closing headline", "80"],
-		["Closing text", "200"],
-		["Disclaimer", "300"],
-	])("caps %s at the %s characters the API accepts", (label, maxLength) => {
-		render(<ProjectForm initialData={initialData} />)
+		["Meta description (defaults to the summary)", 160],
+		["Hero eyebrow", 80],
+		["Hero headline", 80],
+		["Hero image alt text", 300],
+		["Store button note", 120],
+		["Closing headline", 80],
+		["Closing text", 200],
+		["Disclaimer", 300],
+	])(
+		"keeps a %s pasted past its %s characters whole, and refuses the save by name",
+		async (label, cap) => {
+			render(<ProjectForm initialData={initialData} />)
+			const field = screen.getByLabelText(label)
+			await user.clear(field)
+			await user.click(field)
+			await user.paste("x".repeat(cap + 1))
 
-		expect(screen.getByLabelText(label)).toHaveAttribute("maxLength", maxLength)
+			expect(field).toHaveValue("x".repeat(cap + 1))
+			expect(field).toBeInvalid()
+			expect(field).toHaveAccessibleDescription(
+				`${cap + 1}/${cap} · shorten it to save`
+			)
+
+			await user.click(screen.getByRole("button", { name: /save project/i }))
+
+			expect(screen.getByRole("alert")).toHaveTextContent(
+				`${label}: over ${cap} characters. Shorten it to save.`
+			)
+			expect(global.fetch).not.toHaveBeenCalled()
+		}
+	)
+
+	it("says where an over-long field is when the layout hides it", async () => {
+		render(<ProjectForm initialData={initialData} />)
+		await user.click(screen.getByLabelText("Closing headline"))
+		await user.paste("x".repeat(81))
+		await user.selectOptions(
+			screen.getByLabelText("Page"),
+			ProjectPageLayout.portfolio
+		)
+		await user.click(screen.getByRole("button", { name: /save project/i }))
+
+		expect(screen.getByRole("alert")).toHaveTextContent(
+			/closing headline: over 80 characters.*product page layout/i
+		)
+	})
+
+	it("counts the text as stored, so padding and line breaks don't block a save", async () => {
+		render(<ProjectForm initialData={initialData} />)
+		await user.click(screen.getByLabelText("Closing headline"))
+		await user.paste(`  ${"x".repeat(80)}  `)
+		const metaDescription = screen.getByLabelText(
+			"Meta description (defaults to the summary)"
+		)
+		await user.clear(metaDescription)
+		await user.click(metaDescription)
+		await user.paste(`${"x".repeat(80)}\n\n\n${"x".repeat(79)}`)
+
+		const payload = await saveAndReadPayload()
+
+		expect(payload.closingHeadline).toBe("x".repeat(80))
 	})
 
 	it("sends trimmed values, and null for an empty or whitespace-only field", async () => {

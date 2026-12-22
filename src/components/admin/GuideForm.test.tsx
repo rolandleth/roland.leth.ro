@@ -79,6 +79,18 @@ describe("GuideForm — unsaved changes", () => {
 		published: true,
 	}
 
+	it("doesn't save with the sort order cleared", async () => {
+		mockFetchOk()
+		render(<GuideForm initialData={initialData} topics={[]} projects={[]} />)
+
+		const sortOrder = screen.getByLabelText(/sort order/i)
+		await user.clear(sortOrder)
+		await user.click(screen.getByRole("button", { name: /save guide/i }))
+
+		expect(sortOrder).toBeRequired()
+		expect(global.fetch).not.toHaveBeenCalled()
+	})
+
 	it("guards closing the tab only once something was typed", async () => {
 		render(<GuideForm topics={[]} projects={[]} />)
 

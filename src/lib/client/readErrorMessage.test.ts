@@ -23,6 +23,20 @@ describe("readErrorMessage", () => {
 		)
 	})
 
+	it("says the session expired, and how to keep the edits, for the admin routes' 401", async () => {
+		const response = jsonResponse(401, { error: "Unauthorized" })
+		expect(await readErrorMessage(response, "Save failed")).toBe(
+			"Your session has expired. Sign in again in another tab, then retry. (HTTP 401)"
+		)
+	})
+
+	it("keeps a failed login's own 401 text", async () => {
+		const response = jsonResponse(401, { error: "Invalid credentials" })
+		expect(await readErrorMessage(response, "Login failed")).toBe(
+			"Invalid credentials (HTTP 401)"
+		)
+	})
+
 	it("returns fallback with status suffix when JSON has no error key", async () => {
 		const response = jsonResponse(500, { somethingElse: true })
 		expect(await readErrorMessage(response, "Save failed")).toBe(

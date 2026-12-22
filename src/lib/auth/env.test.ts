@@ -121,6 +121,13 @@ describe("getAdminCredentials", () => {
 		expect(() => getAdminCredentials()).toThrow(/hex/)
 	})
 
+	it("lowercases the email, as the login does with the submitted one", () => {
+		vi.stubEnv("ADMIN_EMAIL", "Admin@Example.com")
+		vi.stubEnv("ADMIN_HASH_PASSWORD", "deadbeef")
+
+		expect(getAdminCredentials()?.email).toBe("admin@example.com")
+	})
+
 	it("trims a newline pasted after the hash", () => {
 		vi.stubEnv("ADMIN_EMAIL", "admin@example.com")
 		vi.stubEnv("ADMIN_HASH_PASSWORD", "deadbeef\n")
@@ -299,11 +306,14 @@ describe("getSiteUrl", () => {
 		expect(getSiteUrl()).toBe("https://roland.leth.ro")
 	})
 
-	it("throws EnvConfigError when NEXT_PUBLIC_SITE_URL is not an absolute URL", () => {
-		vi.stubEnv("NEXT_PUBLIC_SITE_URL", "roland.leth.ro")
-		expect(() => getSiteUrl()).toThrow(EnvConfigError)
-		expect(() => getSiteUrl()).toThrow(/not a valid absolute URL/)
-	})
+	it.each(["roland.leth.ro", "localhost:3000", "mailto:me@example.com"])(
+		"throws EnvConfigError when NEXT_PUBLIC_SITE_URL is not an http(s) URL: %s",
+		(value) => {
+			vi.stubEnv("NEXT_PUBLIC_SITE_URL", value)
+			expect(() => getSiteUrl()).toThrow(EnvConfigError)
+			expect(() => getSiteUrl()).toThrow(/not a valid absolute URL/)
+		}
+	)
 
 	it("falls back to VERCEL_PROJECT_PRODUCTION_URL as an https origin", () => {
 		vi.stubEnv("NEXT_PUBLIC_SITE_URL", "")

@@ -12,7 +12,14 @@ vi.mock("@/lib/import/blobStore", () => ({
 // The check for blobs another post still names. Its query is covered in
 // `postMediaReferences.test.ts`; here only its answer matters.
 vi.mock("@/lib/db/db", () => ({
-	prisma: { post: { findMany: vi.fn() } },
+	prisma: {
+		post: { findMany: vi.fn() },
+		guide: { findMany: vi.fn() },
+		guideTopic: { findMany: vi.fn() },
+		project: { findMany: vi.fn() },
+		projectSectionImage: { findMany: vi.fn() },
+		projectSectionItemImage: { findMany: vi.fn() },
+	},
 }))
 
 /** Makes the posts table hold these bodies. */
@@ -53,6 +60,11 @@ function deletedUrls(): string[] {
 beforeEach(() => {
 	vi.resetAllMocks()
 	otherPostBodies()
+	vi.mocked(prisma.guide.findMany).mockResolvedValue([])
+	vi.mocked(prisma.guideTopic.findMany).mockResolvedValue([])
+	vi.mocked(prisma.project.findMany).mockResolvedValue([])
+	vi.mocked(prisma.projectSectionImage.findMany).mockResolvedValue([])
+	vi.mocked(prisma.projectSectionItemImage.findMany).mockResolvedValue([])
 	vi.spyOn(console, "info").mockImplementation(() => undefined)
 	vi.spyOn(console, "warn").mockImplementation(() => undefined)
 	vi.stubEnv("DATABASE_URL", "postgres://app:key@db.example.com:5432/site")
@@ -262,6 +274,28 @@ describe("cleanUpProjectMedia", () => {
 		await cleanUpProjectMedia("reckon", PROJECT_TAG)
 
 		expect(deletedUrls().sort()).toEqual([icon.url, shot.url].sort())
+	})
+
+	it("keeps a screenshot a post still shows", async () => {
+		holdInStore([icon, shot])
+		otherPostBodies(`![The check-in](${shot.url})`)
+
+		await cleanUpProjectMedia("reckon", PROJECT_TAG)
+
+		expect(deletedUrls()).toEqual([icon.url])
+	})
+
+	it("deletes nothing and warns when the check fails", async () => {
+		holdInStore([icon, shot])
+		vi.mocked(prisma.guide.findMany).mockRejectedValue(new Error("db down"))
+
+		await cleanUpProjectMedia("reckon", PROJECT_TAG)
+
+		expect(blobStore.del).not.toHaveBeenCalled()
+		expect(console.warn).toHaveBeenCalledWith(
+			`${PROJECT_TAG} media cleanup failed`,
+			expect.objectContaining({ slug: "reckon", message: "db down" })
+		)
 	})
 
 	it("leaves other projects, a slug that only starts the same, and post media", async () => {

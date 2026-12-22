@@ -77,6 +77,29 @@ describe("RevalidatePanel", () => {
 		)
 	})
 
+	it("says which slugs aren't in the database, since a typo looks like a deleted page", async () => {
+		mockFetchOk({
+			ok: true,
+			applied: { projects: ["capsul"] },
+			skipped: {},
+			unmatched: { projects: ["capsul"] },
+			errors: {},
+		})
+		render(<RevalidatePanel />)
+
+		await user.type(
+			screen.getByLabelText(/project slugs to revalidate/i),
+			"capsul"
+		)
+		await user.click(
+			screen.getAllByRole("button", { name: /revalidate listed/i })[1]
+		)
+
+		expect(screen.getByRole("status")).toHaveTextContent(
+			"Not in the database: capsul."
+		)
+	})
+
 	it("parses the posts input into a section/slug list", async () => {
 		const fetchMock = mockFetchOk()
 		render(<RevalidatePanel />)

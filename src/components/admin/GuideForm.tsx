@@ -108,10 +108,10 @@ export default function GuideForm({ initialData, topics, projects }: Props) {
 			body: state.body,
 			projectSlug: state.projectSlug === NONE ? null : state.projectSlug,
 			topicId: state.topicId === NONE ? null : Number(state.topicId),
-			// Non-numeric input can't reach here — the field is `type="number"` and
-			// the schema rejects a non-integer — so a stray parse falls back to 0
-			// rather than shipping NaN.
-			sortOrder: Number.parseInt(state.sortOrder, 10) || 0,
+			// The field is a required `type="number"`, so an empty or non-numeric
+			// value can't reach here. No fallback to 0: that is the top of the topic,
+			// and a cleared field would move the guide there without a word.
+			sortOrder: Number(state.sortOrder),
 			published: state.published,
 		})
 	}
@@ -207,6 +207,7 @@ export default function GuideForm({ initialData, topics, projects }: Props) {
 				<input
 					id="sortOrder"
 					type="number"
+					required
 					min={0}
 					step={1}
 					value={state.sortOrder}

@@ -1,6 +1,7 @@
 "use client"
 
 import { useId } from "react"
+import CharacterCount from "@/components/admin/CharacterCount"
 import {
 	collapseWhitespace,
 	DESCRIPTION_MAX_CHARS,
@@ -52,19 +53,24 @@ export default function DescriptionField({
 				required={isRequired}
 				value={value}
 				onChange={(event) => onChange(event.target.value)}
+				// Only spaces is stored as empty, but passes `required`. Emptied here,
+				// the browser asks for it on Save.
+				onBlur={() => {
+					if (value !== "" && storedLength(value) === 0) {
+						onChange("")
+					}
+				}}
 				rows={3}
 				placeholder={placeholder}
 				aria-invalid={isOverCap}
 				aria-describedby={counterId}
 				className="admin-input"
 			/>
-			<span
+			<CharacterCount
 				id={counterId}
-				className={`self-end text-xs ${isOverCap ? "text-red-500" : "text-secondary"}`}
-			>
-				{storedLength(value)}/{DESCRIPTION_MAX_CHARS}
-				{isOverCap && " · shorten it to save"}
-			</span>
+				length={storedLength(value)}
+				max={DESCRIPTION_MAX_CHARS}
+			/>
 		</div>
 	)
 }

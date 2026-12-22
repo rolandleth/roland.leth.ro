@@ -225,6 +225,24 @@ describe("SectionManager product-page fields", () => {
 		expect(latest()[0].items).toEqual(STEPS)
 	})
 
+	it("keeps the steps when the kind changes, says so, and removes them on request", async () => {
+		const { latest } = renderSections([
+			makeSection({ _key: "a", kind: "steps", layout: null, items: STEPS }),
+		])
+		await user.selectOptions(
+			screen.getByRole("combobox", { name: "Kind" }),
+			"text"
+		)
+
+		expect(screen.getByText(/this section still has 2 steps/i)).toBeVisible()
+		expect(latest()[0].items).toEqual(STEPS)
+
+		await user.click(screen.getByRole("button", { name: "Remove steps" }))
+
+		expect(latest()[0].items).toEqual([])
+		expect(screen.queryByText(/this section still has/i)).toBeNull()
+	})
+
 	it("warns that a steps section without steps can't be saved from here", () => {
 		renderSections([makeSection({ _key: "a", kind: "steps", layout: null })])
 

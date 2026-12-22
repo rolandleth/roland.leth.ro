@@ -42,6 +42,9 @@ function listed(pathname: string, url: string, size = 1): ListedBlob {
 
 const noopLog = (): void => undefined
 
+/** No other content names any of the blobs. */
+const namedNowhere = async () => new Set<string>()
+
 // #region listBlobs
 
 describe("listBlobs", () => {
@@ -380,6 +383,7 @@ describe("pruneOrphans", () => {
 			store,
 			"r",
 			new Set(["https://s/keep"]),
+			namedNowhere,
 			log
 		)
 
@@ -404,6 +408,7 @@ describe("pruneOrphans", () => {
 			store,
 			"r",
 			new Set(["https://s/keep"]),
+			namedNowhere,
 			noopLog
 		)
 
@@ -419,7 +424,13 @@ describe("pruneOrphans", () => {
 			list: vi.fn(async () => ({ blobs, hasMore: false })),
 		})
 
-		const pruned = await pruneOrphans(store, "r", new Set(), noopLog)
+		const pruned = await pruneOrphans(
+			store,
+			"r",
+			new Set(),
+			namedNowhere,
+			noopLog
+		)
 
 		expect(pruned).toBe(120)
 		// 50 per call: 50 + 50 + 20.
@@ -444,6 +455,7 @@ describe("sweepProjectImages", () => {
 			slug: "r",
 			referencedUrls: new Set([kept.url]),
 			replacedUrls: new Set<string>(),
+			namedElsewhere: namedNowhere,
 			isLocalDatabase: false,
 			log: vi.fn(),
 			warn: vi.fn(),
@@ -473,6 +485,18 @@ describe("sweepProjectImages", () => {
 		await done
 
 		expect(vi.mocked(options.store.del).mock.calls).toEqual([[[older.url]]])
+	})
+
+	it("keeps an old image other content names, and says so", async () => {
+		const { options, done } = sweep({
+			namedElsewhere: async () => new Set([old.url]),
+		})
+		await done
+
+		expect(options.store.del).not.toHaveBeenCalled()
+		expect(options.log).toHaveBeenCalledExactlyOnceWith(
+			"  · kept projects/r/old-shot.png: other content names it"
+		)
 	})
 
 	it("says nothing when there is nothing to delete", async () => {

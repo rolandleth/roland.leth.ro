@@ -44,6 +44,7 @@ import {
 	toProductPageCreate,
 	toSectionCreate,
 } from "@/lib/db/projectMappers"
+import { namedOutsideProject } from "@/lib/db/projectMediaReferences"
 import { makeScriptPrisma } from "@/lib/db/scriptPrisma"
 import { blobStore } from "@/lib/import/blobStore"
 import {
@@ -499,6 +500,7 @@ async function processProject(
 				slug,
 				referencedUrls: projectImageUrls(data),
 				replacedUrls: replaced.imageUrls,
+				namedElsewhere: namedOutsideProject(prisma, slug),
 				isLocalDatabase: database.isLocal,
 				log: console.log,
 				warn: console.warn,

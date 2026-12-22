@@ -11,7 +11,7 @@ import { cleanUpPostMedia } from "@/lib/api/mediaCleanup"
 import { requireAdmin } from "@/lib/api/requireAdmin"
 import { postUpdateSchema } from "@/lib/api/schemas"
 import { descriptionForUpdate } from "@/lib/content/postDescription"
-import { prisma } from "@/lib/db/db"
+import { isPrismaUniqueConstraint, prisma } from "@/lib/db/db"
 import { expirePost, revalidatePost } from "@/lib/db/posts"
 import { calculateReadingTime } from "@/lib/utils/format"
 
@@ -194,6 +194,21 @@ export async function PUT(
 
 		return NextResponse.json(post)
 	} catch (error) {
+		// Slugs are unique per section, and the slug can't change here, so this is
+		// a move onto a slug the other section already has.
+		if (isPrismaUniqueConstraint(error)) {
+			// eslint-disable-next-line no-console
+			console.warn("[api:admin:posts:PUT] slug taken in the target section", {
+				id,
+				section: rest.section,
+			})
+
+			return NextResponse.json(
+				{ error: "The other section already has a post with this slug" },
+				{ status: 409 }
+			)
+		}
+
 		const notFound = handlePrismaError(error, "[api:admin:posts:PUT]")
 
 		if (notFound) {

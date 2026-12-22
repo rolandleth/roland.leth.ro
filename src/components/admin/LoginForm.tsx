@@ -33,6 +33,7 @@ export default function LoginForm() {
 		const controller = new AbortController()
 		abortRef.current?.abort()
 		abortRef.current = controller
+		let isNavigating = false
 
 		try {
 			const response = await fetch("/api/auth/login", {
@@ -47,6 +48,7 @@ export default function LoginForm() {
 				// picks up the new session cookie before the navigation lands —
 				// otherwise the admin shell can briefly render unauthenticated
 				// state on slow networks. Same pattern as `useAdminResource`.
+				isNavigating = true
 				router.push("/admin")
 				router.refresh()
 				return
@@ -75,7 +77,10 @@ export default function LoginForm() {
 			console.warn("[admin:LoginForm] submit failed", err)
 			setError("Something went wrong. Please try again.")
 		} finally {
-			if (abortRef.current === controller) {
+			// A successful login keeps the form locked: `router.push` resolves before
+			// the dashboard renders, and a second submit in that gap spends another
+			// rate-limit attempt.
+			if (!isNavigating && abortRef.current === controller) {
 				setIsSubmitting(false)
 			}
 		}

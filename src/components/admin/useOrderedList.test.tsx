@@ -43,6 +43,21 @@ describe("useOrderedList add", () => {
 		expect(typeof items[1]._key).toBe("string")
 		expect(items[1]._key).not.toBe("a")
 	})
+
+	it("numbers a new item after the last one when an import counted from 1", () => {
+		const { result } = renderList([
+			makeItem({ _key: "a", label: "Alpha", sortOrder: 1 }),
+			makeItem({ _key: "b", label: "Beta", sortOrder: 2 }),
+		])
+
+		act(() => {
+			result.current.actions.add(() => ({ label: "Charlie" }))
+		})
+
+		expect(result.current.items.map((item) => item.sortOrder)).toEqual([
+			1, 2, 3,
+		])
+	})
 })
 
 // #endregion

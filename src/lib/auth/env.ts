@@ -173,7 +173,9 @@ export function getAdminCredentials(): {
 		return null
 	}
 
-	return { email, passwordHash }
+	// Lowercased like the submitted one (`loginSchema`): compared as typed, a
+	// capital in the variable refuses every login.
+	return { email: email.toLowerCase(), passwordHash }
 }
 
 /** Cron route bearer token. `null` means no cron auth is configured. */
@@ -201,16 +203,19 @@ export function getSiteUrl(): string {
 	const explicit = nonEmpty(env.NEXT_PUBLIC_SITE_URL)
 
 	if (explicit !== null) {
-		// `new URL(...).origin` normalizes (strips path/trailing slash) and rejects
-		// a value with no scheme, so a malformed override fails loudly right here.
-		try {
-			return new URL(explicit).origin
-		} catch {
+		// `origin` normalizes (strips path/trailing slash). The scheme is checked by
+		// name: `localhost:3000` parses, with `localhost:` as its scheme and the
+		// string "null" as its origin.
+		const url = URL.parse(explicit)
+
+		if (url == null || !/^https?:$/.test(url.protocol)) {
 			throw new EnvConfigError(
 				"NEXT_PUBLIC_SITE_URL",
-				`NEXT_PUBLIC_SITE_URL is not a valid absolute URL: ${JSON.stringify(explicit)}`
+				`NEXT_PUBLIC_SITE_URL is not a valid absolute URL (it needs http:// or https://): ${JSON.stringify(explicit)}`
 			)
 		}
+
+		return url.origin
 	}
 
 	const vercelHost = nonEmpty(env.VERCEL_PROJECT_PRODUCTION_URL)

@@ -229,6 +229,26 @@ function SectionCard({
 					</p>
 				)}
 
+				{/* The API refuses steps on any other kind, and no other control
+				    shows them, so without this the save fails over something the
+				    author can't see. */}
+				{section.kind !== ProjectSectionKind.steps &&
+					section.items.length > 0 && (
+						<div className="flex flex-wrap items-center gap-3">
+							<p className="text-secondary text-sm">
+								This section still has {section.items.length} steps, and only a
+								steps section can. Remove them to save, or switch the kind back.
+							</p>
+							<button
+								type="button"
+								onClick={() => onPatch({ items: [] })}
+								className="admin-delete-btn"
+							>
+								Remove steps
+							</button>
+						</div>
+					)}
+
 				<div className="flex flex-col gap-1.5">
 					<span className="text-secondary text-sm font-medium">
 						{DESCRIPTION_LABELS[section.kind]}

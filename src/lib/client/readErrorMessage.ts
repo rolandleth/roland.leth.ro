@@ -16,6 +16,13 @@ export type ZodIssueLike = {
 	message?: string
 }
 
+/**
+ * Another tab, because this one can hold a form full of unsaved edits: the new
+ * session's cookie covers both, so the retry works from here.
+ */
+const SESSION_EXPIRED_MESSAGE =
+	"Your session has expired. Sign in again in another tab, then retry."
+
 export async function readErrorMessage(
 	response: Response,
 	fallback: string
@@ -36,6 +43,12 @@ export async function readErrorMessage(
 			const formatted = formatZodIssues(data.error)
 
 			return (formatted ?? fallback) + statusSuffix
+		}
+
+		// What `requireAdmin` and the proxy answer once the session is gone. A failed
+		// login is a 401 too, with its own text.
+		if (response.status === 401 && data.error === "Unauthorized") {
+			return SESSION_EXPIRED_MESSAGE + statusSuffix
 		}
 
 		return (data.error ?? fallback) + statusSuffix

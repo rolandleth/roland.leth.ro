@@ -111,6 +111,16 @@ describe("DescriptionField", () => {
 		)
 	})
 
+	it("empties a value of spaces only on blur, so `required` catches it", async () => {
+		render(<Harness isRequired />)
+
+		await user.type(textarea(), "   ")
+		await user.tab()
+
+		expect(textarea()).toHaveValue("")
+		expect(textarea()).toBeInvalid()
+	})
+
 	it("is optional unless the form requires it", () => {
 		const { unmount } = render(<Harness />)
 		expect(textarea()).not.toBeRequired()

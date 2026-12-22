@@ -36,6 +36,8 @@ interface SkippedEntries {
 interface RevalidateResponse {
 	applied?: Partial<Record<ResourceKey, "all" | string[]>>
 	skipped?: Partial<Record<ResourceKey, SkippedEntries>>
+	/** Applied entries no row has: a deleted page, or a typo. */
+	unmatched?: Partial<Record<ResourceKey, string[]>>
 	/** Per-resource failure (207 Multi-Status); other resources may still apply. */
 	errors?: Partial<Record<ResourceKey, string>>
 }
@@ -137,6 +139,20 @@ export default function RevalidatePanel() {
 			// Pretending they succeeded is how the 2026-07 stale-404 hid.
 			const applied = data.applied?.[key]
 			const skipped = data.skipped?.[key]
+			const unmatched = data.unmatched?.[key] ?? []
+			const warnings: string[] = []
+
+			if (skipped != null && skipped.entries.length > 0) {
+				warnings.push(
+					`Skipped (not busted): ${skipped.entries.join(", ")} — ${skipped.reason}`
+				)
+			}
+
+			if (unmatched.length > 0) {
+				warnings.push(
+					`Not in the database: ${unmatched.join(", ")}. A deleted page is now cleared. Otherwise, check the spelling.`
+				)
+			}
 
 			return () => {
 				setResult(
@@ -145,10 +161,8 @@ export default function RevalidatePanel() {
 						: countLabel(noun, applied?.length ?? 0)
 				)
 
-				if (skipped != null && skipped.entries.length > 0) {
-					setWarning(
-						`Skipped (not busted): ${skipped.entries.join(", ")} — ${skipped.reason}`
-					)
+				if (warnings.length > 0) {
+					setWarning(warnings.join(" "))
 				}
 			}
 		}
@@ -167,7 +181,8 @@ export default function RevalidatePanel() {
 					After a script import, paste the slugs it printed to refresh only
 					those pages — posts as <code className="font-mono">section/slug</code>
 					, projects and guides as slugs. The &ldquo;All&rdquo; buttons refresh
-					every detail page of that type.
+					every detail page of that type, but a deleted or unpublished page can
+					stay up after one. Paste its slug to clear it.
 				</p>
 			</div>
 

@@ -83,6 +83,8 @@ describe("LoginForm submission", () => {
 
 		await waitFor(() => expect(push).toHaveBeenCalledWith("/admin"))
 		expect(refresh).toHaveBeenCalledOnce()
+		// Still locked while the dashboard loads.
+		expect(screen.getByRole("button")).toBeDisabled()
 	})
 
 	it("POSTs email and password to /api/auth/login", async () => {

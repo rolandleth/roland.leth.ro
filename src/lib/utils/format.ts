@@ -26,18 +26,22 @@ const SHORT_DATE_OPTIONS: Intl.DateTimeFormatOptions = {
 // silently return `12` and let `/admin/posts/12abc/edit` resolve to id=12.
 const INT_ID_REGEX = /^-?\d+$/
 
+// The largest value of a Postgres `integer`, the type of every id column.
+const MAX_INT_ID = 2_147_483_647
+
 /**
- * Parses a string into an integer, returning `null` if invalid (including
- * trailing non-digit characters).
+ * Parses a string into an integer id, returning `null` if invalid (including
+ * trailing non-digit characters). A number no id column can hold is invalid too:
+ * the query would throw on it, a 500 where a 404 or 400 is the answer.
  */
 export function parseIntId(raw: string): number | null {
 	if (!INT_ID_REGEX.test(raw)) {
 		return null
 	}
 
-	const n = Number.parseInt(raw, 10)
+	const id = Number.parseInt(raw, 10)
 
-	return Number.isNaN(n) ? null : n
+	return Math.abs(id) > MAX_INT_ID ? null : id
 }
 
 /**
@@ -301,6 +305,31 @@ export function postDatetimeToISO(datetime: string): string | undefined {
 	)
 
 	return date.toISOString()
+}
+
+/**
+ * Whether a datetime string names a day and time that exist. `new Date` rolls
+ * `2026-02-30` over to March 2, and `2560` to the next day, so the date shown
+ * would not be the one stored. Read as UTC, which has no skipped hours.
+ */
+export function isRealDatetime(datetime: string): boolean {
+	const match = datetime.match(DATETIME_REGEX)
+
+	if (match == null) {
+		return false
+	}
+
+	const [year, month, day, hours, minutes] = match
+		.slice(1)
+		.map((part) => Number(part ?? 0))
+	const date = new Date(Date.UTC(year, month - 1, day, hours, minutes))
+
+	return (
+		date.getUTCMonth() === month - 1 &&
+		date.getUTCDate() === day &&
+		date.getUTCHours() === hours &&
+		date.getUTCMinutes() === minutes
+	)
 }
 
 /**

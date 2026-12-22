@@ -11,6 +11,7 @@ import { getDatabaseUrl } from "@/lib/auth/env"
 import { isLocalDatabaseUrl } from "@/lib/db/databaseUrl"
 import { prisma } from "@/lib/db/db"
 import { namedByOtherPosts } from "@/lib/db/postMediaReferences"
+import { namedOutsideProject } from "@/lib/db/projectMediaReferences"
 import { blobStore } from "@/lib/import/blobStore"
 import { BlobDeleteError, pruneOrphans } from "@/lib/import/blobSync"
 import { deletePostMedia } from "@/lib/import/postMediaRun"
@@ -44,13 +45,22 @@ export async function cleanUpPostMedia(
 	)
 }
 
-/** Deletes a just-deleted project's media. Never throws; see `cleanUpPostMedia`. */
+/**
+ * Deletes a just-deleted project's media, keeping any blob a post, a guide or
+ * another project names. Never throws; see `cleanUpPostMedia`.
+ */
 export async function cleanUpProjectMedia(
 	slug: string,
 	tag: string
 ): Promise<void> {
 	await runCleanup(tag, { slug }, () =>
-		pruneOrphans(blobStore, slug, NO_REFERENCES, silent)
+		pruneOrphans(
+			blobStore,
+			slug,
+			NO_REFERENCES,
+			namedOutsideProject(prisma, slug),
+			silent
+		)
 	)
 }
 
