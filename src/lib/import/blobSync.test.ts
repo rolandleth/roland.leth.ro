@@ -443,6 +443,7 @@ describe("sweepProjectImages", () => {
 			store: makeStoreHolding([kept, old]),
 			slug: "r",
 			referencedUrls: new Set([kept.url]),
+			replacedUrls: new Set<string>(),
 			isLocalDatabase: false,
 			log: vi.fn(),
 			warn: vi.fn(),
@@ -460,6 +461,18 @@ describe("sweepProjectImages", () => {
 		expect(options.log).toHaveBeenLastCalledWith(
 			"  · pruned 1 orphaned blob(s)"
 		)
+	})
+
+	it("keeps the images of the version it replaced, and deletes older ones", async () => {
+		// The cached page shows the replaced version until it's revalidated.
+		const older = listed("projects/r/older-shot.png", "https://s/older-shot")
+		const { options, done } = sweep({
+			store: makeStoreHolding([kept, old, older]),
+			replacedUrls: new Set([old.url]),
+		})
+		await done
+
+		expect(vi.mocked(options.store.del).mock.calls).toEqual([[[older.url]]])
 	})
 
 	it("says nothing when there is nothing to delete", async () => {

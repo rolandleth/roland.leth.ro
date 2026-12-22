@@ -925,7 +925,7 @@ describe("prunePostMedia", () => {
 			store,
 			listing: [kept, orphan, otherPost],
 			prefix: PREFIX,
-			body: BODY,
+			bodies: [BODY],
 			namedElsewhere: namedNowhere,
 			isDryRun: false,
 			log: vi.fn(),
@@ -943,7 +943,7 @@ describe("prunePostMedia", () => {
 			store,
 			listing: [kept, orphan],
 			prefix: PREFIX,
-			body: BODY,
+			bodies: [BODY],
 			namedElsewhere: namedNowhere,
 			isDryRun: true,
 			log,
@@ -961,7 +961,7 @@ describe("prunePostMedia", () => {
 			store,
 			listing: [kept, otherPost],
 			prefix: PREFIX,
-			body: BODY,
+			bodies: [BODY],
 			namedElsewhere,
 			isDryRun: false,
 			log: vi.fn(),
@@ -983,7 +983,7 @@ describe("prunePostMedia", () => {
 			store,
 			listing: [kept],
 			prefix: PREFIX,
-			body: `![Shot](${fresh})`,
+			bodies: [`![Shot](${fresh})`],
 			namedElsewhere: namedNowhere,
 			isDryRun: false,
 			log: vi.fn(),
@@ -1003,7 +1003,7 @@ describe("prunePostMedia", () => {
 			store,
 			listing: [kept, orphan],
 			prefix: PREFIX,
-			body: BODY,
+			bodies: [BODY],
 			namedElsewhere,
 			isDryRun: false,
 			log,
@@ -1024,7 +1024,7 @@ describe("prunePostMedia", () => {
 			store: makeStore(),
 			listing: [orphan],
 			prefix: PREFIX,
-			body: "Text only.",
+			bodies: ["Text only."],
 			namedElsewhere: namedBy(orphan.url),
 			isDryRun: true,
 			log,
@@ -1043,7 +1043,7 @@ describe("prunePostMedia", () => {
 				store,
 				listing: [orphan],
 				prefix: PREFIX,
-				body: "Text only.",
+				bodies: ["Text only."],
 				namedElsewhere: async () => {
 					throw new Error("db down")
 				},
@@ -1066,7 +1066,7 @@ describe("prunePostMedia", () => {
 				store,
 				listing: [orphan],
 				prefix: PREFIX,
-				body: "Text only.",
+				bodies: ["Text only."],
 				namedElsewhere: namedNowhere,
 				isDryRun: false,
 				log: vi.fn(),
@@ -1089,6 +1089,7 @@ describe("sweepWrittenPostMedia", () => {
 		const options = {
 			store: makeStore(),
 			bodyBySlug: new Map([["my-post", "Text only."]]),
+			replacedBySlug: new Map<string, { body: string }>(),
 			getListing: vi.fn(async () => [oldShot, otherOld]),
 			section: "tech" as const,
 			namedElsewhereFor: () => namedNowhere,
@@ -1146,6 +1147,22 @@ describe("sweepWrittenPostMedia", () => {
 			oldShot.url,
 			otherOld.url,
 		])
+	})
+
+	it("keeps the media of the body it replaced, and deletes older media", async () => {
+		// The cached page shows the replaced body until it's revalidated.
+		const olderShot = listed("posts/tech/my-post/cccc-older.png")
+		const store = makeStore()
+		const { done } = sweep({
+			store,
+			replacedBySlug: new Map([
+				["my-post", { body: `![Shot](${oldShot.url})` }],
+			]),
+			getListing: async () => [oldShot, olderShot],
+		})
+		await done
+
+		expect(vi.mocked(store.del).mock.calls).toEqual([[[olderShot.url]]])
 	})
 
 	it("doesn't list the store when the run wrote nothing", async () => {

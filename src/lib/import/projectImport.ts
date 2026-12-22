@@ -67,12 +67,7 @@ export type ManifestSection = {
  * post-import prune delete a blob it just uploaded.
  */
 export function forEachSectionImage<Image extends { url: string }>(
-	sections:
-		| readonly {
-				images?: readonly Image[]
-				items?: readonly { images?: readonly Image[] }[]
-		  }[]
-		| undefined,
+	sections: readonly SectionWithImages<Image>[] | undefined,
 	visit: (image: Image) => void
 ): void {
 	for (const section of sections ?? []) {
@@ -86,6 +81,48 @@ export function forEachSectionImage<Image extends { url: string }>(
 			}
 		}
 	}
+}
+
+type SectionWithImages<Image> = {
+	images?: readonly Image[]
+	items?: readonly { images?: readonly Image[] }[]
+}
+
+/**
+ * The project's own image fields, outside its sections. Listed once for the same
+ * reason as the walk above: uploading, resolving and keeping images all read it.
+ */
+const PROJECT_IMAGE_FIELDS = [
+	"icon",
+	"cardImage",
+	"ogImage",
+	"heroImage",
+] as const
+
+/**
+ * Every image a project names, from its own fields and its sections. Takes the
+ * parsed `projectCreateSchema` data and a stored row alike; a row needs its
+ * sections loaded with their images and their items' images, or those go
+ * unlisted. The post-import sweep keeps what this returns.
+ */
+export function projectImageUrls(
+	project: Partial<
+		Record<(typeof PROJECT_IMAGE_FIELDS)[number], string | null>
+	> & { sections?: readonly SectionWithImages<{ url: string }>[] }
+): Set<string> {
+	const urls = new Set<string>()
+
+	for (const field of PROJECT_IMAGE_FIELDS) {
+		const url = project[field]
+
+		if (url != null && url !== "") {
+			urls.add(url)
+		}
+	}
+
+	forEachSectionImage(project.sections, (image) => urls.add(image.url))
+
+	return urls
 }
 
 export type ManifestLink = {
@@ -663,10 +700,10 @@ export function listManifestImagePaths(manifest: ProjectManifest): string[] {
 		}
 	}
 
-	add(manifest.icon)
-	add(manifest.cardImage)
-	add(manifest.ogImage)
-	add(manifest.heroImage)
+	for (const field of PROJECT_IMAGE_FIELDS) {
+		add(manifest[field])
+	}
+
 	forEachSectionImage(manifest.sections, (image) => add(image.url))
 
 	return [...new Set(paths)]
@@ -682,11 +719,6 @@ export function resolveManifestImageRefs(
 	manifest: ProjectManifest,
 	resolve: (localPath: string) => string
 ): ProjectManifest {
-	const mapRef = (
-		value: string | null | undefined
-	): string | null | undefined =>
-		isLocalImageRef(value) ? resolve(value) : value
-
 	// A deep copy, so rewriting the URLs in place leaves the caller's manifest
 	// as it was; it's resolved twice, with different URLs each time.
 	const sections = structuredClone(manifest.sections)
@@ -697,12 +729,15 @@ export function resolveManifestImageRefs(
 		}
 	})
 
-	return {
-		...manifest,
-		icon: mapRef(manifest.icon),
-		cardImage: mapRef(manifest.cardImage),
-		ogImage: mapRef(manifest.ogImage),
-		heroImage: mapRef(manifest.heroImage),
-		sections,
+	const resolved: ProjectManifest = { ...manifest, sections }
+
+	for (const field of PROJECT_IMAGE_FIELDS) {
+		const value = manifest[field]
+
+		if (isLocalImageRef(value)) {
+			resolved[field] = resolve(value)
+		}
 	}
+
+	return resolved
 }

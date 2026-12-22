@@ -195,6 +195,17 @@ goes with the next production import that writes the same post or project. The
 check reads only the host, so a remote database that isn't production's still
 deletes. Both media imports print the database they target on their second line.
 
+A production import keeps the media of the version it replaced, because the
+cached page shows that version until the Revalidate panel runs. The next import
+that writes the same post or project deletes it.
+
+`db:import-guides` gives a guide in a topic folder its topic's project: the
+stored one, or the file's when the run creates the topic or updates it with
+`--overwrite`. An updated topic's new project also goes to its guides that have
+no file in the folder. A topic that can't be written (its slug is a guide's, or
+its project doesn't exist) takes its folder's guides with it, so none of them is
+written without a topic.
+
 There are no migrations. Schema changes go through `db:push`, and there is no
 `prisma/migrations` folder. `db:push` can't tell a rename from a drop plus an add,
 so it would drop a renamed column's data: rename by hand with `ALTER TABLE … RENAME
@@ -228,9 +239,10 @@ A file gets its URL one of three ways:
   `db:import-posts` uploads it to Blob under `posts/<section>/<slug>/`, keyed by
   its content, and stores the body with the Blob URL. The file keeps the relative
   path, so an editor's preview still finds it. Only posts the run writes upload
-  anything, a re-run reuses what is stored, and after the write the blobs a post
-  no longer names are deleted (never from a local database; see "Commands"
-  above). A post with a missing or unsupported media file
+  anything, a re-run reuses what is stored, and after the write the blobs that
+  neither the post's new body nor the one it replaced names are deleted (never
+  from a local database; see "Commands" above). A post with a missing or
+  unsupported media file
   is skipped whole, as is a path with `..` in it. The admin bulk upload gets only
   the `.md` file, so it skips a post that references local media.
 - **Admin.** The post form's "Upload video" button sends the file from the

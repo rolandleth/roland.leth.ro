@@ -433,17 +433,19 @@ export function postMediaKeyFor(
 }
 
 /**
- * The blobs under `prefix` that `body` no longer names: earlier versions of an
+ * The blobs under `prefix` that none of `bodies` names: earlier versions of an
  * edited file, and files the post dropped. Matched by the whole URL appearing
- * in the body, so a URL the author wrote by hand counts as a reference too.
+ * in a body, so a URL the author wrote by hand counts as a reference too.
  */
 export function orphanedPostMedia(
 	listing: readonly ListedBlob[],
 	prefix: string,
-	body: string
+	bodies: readonly string[]
 ): ListedBlob[] {
 	return listing.filter(
-		(blob) => blob.pathname.startsWith(prefix) && !body.includes(blob.url)
+		(blob) =>
+			blob.pathname.startsWith(prefix) &&
+			!bodies.some((body) => body.includes(blob.url))
 	)
 }
 

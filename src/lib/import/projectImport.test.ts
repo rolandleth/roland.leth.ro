@@ -19,6 +19,7 @@ import {
 	isDraftManifest,
 	parseManifest,
 	placeholderBlobUrl,
+	projectImageUrls,
 	type ProjectManifest,
 	requiredProjectFields,
 	requireManifestSlug,
@@ -783,6 +784,33 @@ describe("listManifestImagePaths", () => {
 			"./log-2.png",
 			"./wait.png",
 		])
+	})
+})
+
+// #endregion
+
+// #region projectImageUrls
+
+describe("projectImageUrls", () => {
+	it("collects every image a project names, top level and sections", () => {
+		expect(
+			projectImageUrls({
+				icon: "icon",
+				cardImage: "card",
+				ogImage: "og",
+				heroImage: "hero",
+				sections: [
+					{ images: [{ url: "a" }], items: [{ images: [{ url: "a1" }] }] },
+					{ images: [{ url: "b" }] },
+				],
+			})
+		).toEqual(new Set(["icon", "card", "og", "hero", "a", "a1", "b"]))
+	})
+
+	it("leaves out the images a project doesn't set", () => {
+		expect(
+			projectImageUrls({ icon: null, cardImage: "", heroImage: "hero" })
+		).toEqual(new Set(["hero"]))
 	})
 })
 

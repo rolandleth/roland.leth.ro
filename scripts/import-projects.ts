@@ -13,10 +13,11 @@
 // holds the same bytes and is reused, not re-uploaded (byte size is checked on
 // reuse as a hash-collision backstop) — a prod run after a local-DB test pass
 // doesn't re-push the same files. After a successful import, blobs under the
-// project's prefix that the new rows no longer reference (old keys of edited
-// images, strays from failed runs) are pruned unless `--no-prune` is passed or
-// the database is local: the store is shared with production, which may still
-// use them.
+// project's prefix that neither the new rows nor the ones they replaced reference
+// (older keys of edited images, strays from failed runs) are pruned unless
+// `--no-prune` is passed or the database is local: the store is shared with
+// production, which may still use them. The replaced version's images stay until
+// the next import, because the cached page shows them until it's revalidated.
 //
 // Targets prod by running with prod credentials (DATABASE_URL +
 // BLOB_READ_WRITE_TOKEN) in `.env`, the one file the scripts load; see
@@ -63,10 +64,10 @@ import {
 	contentHashFor,
 	describeDraftSkip,
 	draftManifestSlug,
-	forEachSectionImage,
 	isDraftManifest,
 	listManifestImagePaths,
 	parseManifest,
+	projectImageUrls,
 	type ProjectManifest,
 	requiredProjectFields,
 	type RequiredProjectFields,
@@ -212,45 +213,26 @@ async function resolveImageUrls(
 	return syncImages(blobStore, imagePaths, loaded, existing, console.log)
 }
 
-/**
- * Collects every image URL the validated project data references — icon,
- * cardImage, ogImage, hero, and the section and step images — i.e. the set of
- * blobs that must survive the post-import orphan sweep. Omitting one here
- * deletes a freshly-uploaded blob as "orphaned", which is why the sections go
- * through the same `forEachSectionImage` walk as the upload.
- */
-function referencedImageUrls(
-	data: ReturnType<typeof projectCreateSchema.parse>
-): Set<string> {
-	const urls = new Set<string>()
-	const add = (value: string | null | undefined): void => {
-		if (value != null && value !== "") {
-			urls.add(value)
-		}
-	}
-
-	add(data.icon)
-	add(data.cardImage)
-	add(data.ogImage)
-	add(data.heroImage)
-	forEachSectionImage(data.sections, (image) => add(image.url))
-
-	return urls
-}
-
 // #endregion
 
 // #region DB
+
+/** What a project's write replaced, for the caller to act on once it's committed. */
+interface ReplacedProject {
+	/**
+	 * The admin-editable columns whose stored value the write replaced with a
+	 * different one (`changedColumns`); empty for a first import.
+	 */
+	columns: string[]
+	/** The images the stored row named (`projectImageUrls`). */
+	imageUrls: ReadonlySet<string>
+}
 
 /**
  * Replaces the project at `slug` wholesale: delete-then-create inside a
  * transaction so a re-import fully refreshes it. The cascade on the relations
  * removes the old sections/images/links; without the delete, the create would
  * trip the unique `slug` constraint.
- *
- * Returns the admin-editable columns whose stored value the write replaced
- * with a different one (`changedColumns`), for the caller to report once the
- * write has committed; empty for a first import.
  */
 async function writeProject(
 	prisma: PrismaClient,
@@ -259,7 +241,7 @@ async function writeProject(
 	// them optional, and a default here would read as one the import doesn't
 	// have.
 	data: ReturnType<typeof projectCreateSchema.parse> & RequiredProjectFields
-): Promise<string[]> {
+): Promise<ReplacedProject> {
 	// Serializable matches the API routes (`POST /api/admin/projects` and `PUT
 	// /api/admin/projects/:id`) so a concurrent admin edit can't slip a
 	// non-repeatable read between this script's delete-and-create on the same
@@ -276,7 +258,14 @@ async function writeProject(
 		async (tx) => {
 			// Read inside the transaction, so the comparison sees the row the
 			// delete removes.
-			const stored = await tx.project.findUnique({ where: { slug } })
+			const stored = await tx.project.findUnique({
+				where: { slug },
+				include: {
+					sections: {
+						include: { images: true, items: { include: { images: true } } },
+					},
+				},
+			})
 
 			await tx.project.deleteMany({ where: { slug } })
 			const created = await tx.project.create({
@@ -323,8 +312,15 @@ async function writeProject(
 			})
 
 			return stored == null
-				? []
-				: changedColumns(stored, created, ADMIN_EDITED_PROJECT_COLUMNS)
+				? { columns: [], imageUrls: new Set<string>() }
+				: {
+						columns: changedColumns(
+							stored,
+							created,
+							ADMIN_EDITED_PROJECT_COLUMNS
+						),
+						imageUrls: projectImageUrls(stored),
+					}
 		},
 		{ isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
 	)
@@ -485,23 +481,24 @@ async function processProject(
 		})
 		console.log(`  ✓ imported "${manifest.name}"`)
 
-		if (replaced.length > 0) {
+		if (replaced.columns.length > 0) {
 			// Either an admin edit or the manifest's own change; only the author
 			// knows which, so the line names the fields, not the values.
 			console.warn(
-				`  ! replaced the stored ${replaced.join(", ")}: an admin edit to any of these is gone, since the manifest wins on a re-import`
+				`  ! replaced the stored ${replaced.columns.join(", ")}: an admin edit to any of these is gone, since the manifest wins on a re-import`
 			)
 		}
 
 		if (!isPruneDisabled) {
-			// Only after a successful write: blobs the new rows no longer
-			// reference (old keys of edited images, legacy non-content-addressed
-			// keys, strays from runs whose DB write failed) are otherwise
-			// permanent dead weight on the 1 GB free tier.
+			// Only after a successful write: blobs neither the new rows nor the ones
+			// they replaced reference (older keys of edited images, legacy
+			// non-content-addressed keys, strays from runs whose DB write failed)
+			// are otherwise permanent dead weight on the 1 GB free tier.
 			await sweepProjectImages({
 				store: blobStore,
 				slug,
-				referencedUrls: referencedImageUrls(data),
+				referencedUrls: projectImageUrls(data),
+				replacedUrls: replaced.imageUrls,
 				isLocalDatabase: database.isLocal,
 				log: console.log,
 				warn: console.warn,

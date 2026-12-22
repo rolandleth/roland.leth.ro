@@ -288,6 +288,7 @@ function makeMediaListing(section: Section): () => Promise<ListedBlob[]> {
  */
 async function pruneWrittenMedia(
 	bodyBySlug: ReadonlyMap<string, string>,
+	replacedBySlug: ReadonlyMap<string, ExistingPost>,
 	getListing: (() => Promise<ListedBlob[]>) | null,
 	section: Section,
 	prisma: PostBodySearch
@@ -295,6 +296,7 @@ async function pruneWrittenMedia(
 	await sweepWrittenPostMedia({
 		store: blobStore,
 		bodyBySlug,
+		replacedBySlug,
 		getListing,
 		section,
 		namedElsewhereFor: (slug) => namedByOtherPosts(prisma, { section, slug }),
@@ -437,6 +439,7 @@ async function main(): Promise<void> {
 		if (isDryRun) {
 			await pruneWrittenMedia(
 				writtenBodies(plan, existingBySlug, new Set(writtenSlugs(plan))),
+				existingBySlug,
 				getListing,
 				section,
 				prisma
@@ -508,6 +511,7 @@ async function main(): Promise<void> {
 
 		await pruneWrittenMedia(
 			writtenBodies(plan, existingBySlug, written),
+			existingBySlug,
 			getListing,
 			section,
 			prisma

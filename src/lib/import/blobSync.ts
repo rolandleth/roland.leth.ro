@@ -272,16 +272,21 @@ export const LOCAL_DATABASE_KEEPS_FILES =
  * (`pruneOrphans`). Skipped with a line on a local database
  * (`isLocalDatabaseUrl`); production's own import of the project deletes them.
  * A failed sweep warns and doesn't fail the import: the rows are already live.
+ *
+ * @param replacedUrls The images of the version this import replaced. They stay
+ *   until the project's next import, since the cached page keeps showing that
+ *   version until it's revalidated, which happens after the script ends.
  */
 export async function sweepProjectImages(options: {
 	store: BlobStore
 	slug: string
 	referencedUrls: ReadonlySet<string>
+	replacedUrls: ReadonlySet<string>
 	isLocalDatabase: boolean
 	log: Logger
 	warn: Logger
 }): Promise<void> {
-	const { store, slug, referencedUrls, isLocalDatabase, log, warn } = options
+	const { store, slug, isLocalDatabase, log, warn } = options
 
 	if (isLocalDatabase) {
 		log(LOCAL_DATABASE_KEEPS_FILES)
@@ -289,8 +294,10 @@ export async function sweepProjectImages(options: {
 		return
 	}
 
+	const keptUrls = new Set([...options.referencedUrls, ...options.replacedUrls])
+
 	try {
-		const pruned = await pruneOrphans(store, slug, referencedUrls, log)
+		const pruned = await pruneOrphans(store, slug, keptUrls, log)
 
 		if (pruned > 0) {
 			log(`  · pruned ${pruned} orphaned blob(s)`)
