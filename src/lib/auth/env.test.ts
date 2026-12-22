@@ -120,6 +120,32 @@ describe("getAdminCredentials", () => {
 		vi.stubEnv("ADMIN_HASH_PASSWORD", "not-hex!!")
 		expect(() => getAdminCredentials()).toThrow(/hex/)
 	})
+
+	it("trims a newline pasted after the hash", () => {
+		vi.stubEnv("ADMIN_EMAIL", "admin@example.com")
+		vi.stubEnv("ADMIN_HASH_PASSWORD", "deadbeef\n")
+
+		expect(getAdminCredentials()).toEqual({
+			email: "admin@example.com",
+			passwordHash: "deadbeef",
+		})
+	})
+
+	it("doesn't take the other accessors down with a padded hash", () => {
+		vi.stubEnv("ADMIN_HASH_PASSWORD", " deadbeef\n")
+		vi.stubEnv("CRON_SECRET", "topsecret")
+		vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://example.com")
+
+		expect(getCronSecret()).toBe("topsecret")
+		expect(getSiteUrl()).toBe("https://example.com")
+	})
+
+	it("treats a whitespace-only hash as missing", () => {
+		vi.stubEnv("ADMIN_EMAIL", "admin@example.com")
+		vi.stubEnv("ADMIN_HASH_PASSWORD", " \n")
+
+		expect(getAdminCredentials()).toBeNull()
+	})
 })
 
 // #endregion

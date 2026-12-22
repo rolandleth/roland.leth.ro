@@ -270,6 +270,33 @@ describe("stripMarkdown", () => {
 	it("returns empty string for an image with no alt text", () => {
 		expect(stripMarkdown("![](/img.png)")).toBe("")
 	})
+
+	it.each([
+		["two trailing spaces", "A showcase  \nyour app deserves."],
+		["a trailing backslash", "A showcase\\\nyour app deserves."],
+		["a <br> tag", "A showcase<br>your app deserves."],
+		["a self-closing <br /> tag", "A showcase<br />your app deserves."],
+	])("keeps the words around a hard break apart (%s)", (_label, markdown) => {
+		expect(stripMarkdown(markdown)).toBe("A showcase your app deserves.")
+	})
+
+	it("keeps the words of neighbouring table cells apart", () => {
+		expect(
+			stripMarkdown("| Name | Price |\n| --- | --- |\n| Reckon | Paid |")
+		).toBe("Name Price Reckon Paid")
+	})
+
+	it("drops an HTML block, as the page does", () => {
+		expect(
+			stripMarkdown('Before.\n\n<div class="note">Hidden</div>\n\nAfter.')
+		).toBe("Before. After.")
+	})
+
+	it("drops inline HTML tags and keeps the text between them", () => {
+		expect(stripMarkdown("Press <kbd>Esc</kbd> to close.")).toBe(
+			"Press Esc to close."
+		)
+	})
 })
 
 describe("deriveDescription", () => {

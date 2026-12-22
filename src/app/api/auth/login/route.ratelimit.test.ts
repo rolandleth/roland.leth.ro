@@ -168,6 +168,34 @@ describe("POST /api/auth/login — global-bucket rate limiting", () => {
 			expect.any(Error)
 		)
 	})
+
+	it("logs an error when the limiter times out and lets the request through", async () => {
+		// Upstash's client answers a slow Redis with a success, so only `reason`
+		// tells an unchecked request from one inside its budget.
+		limitMock.mockResolvedValue({ success: true, reason: "timeout" })
+		const { POST } = await loadRoute()
+
+		const response = await POST(
+			makeRequest({ email: "admin@example.com", password: "wrong" }) as never
+		)
+
+		expect(response.status).toBe(401)
+		expect(vi.mocked(console.error)).toHaveBeenCalledWith(
+			"[api:auth:login] rate limit timed out, failing open",
+			{ key: "global" }
+		)
+	})
+
+	it("logs no error when the limiter answers in time", async () => {
+		limitMock.mockResolvedValue({ success: true })
+		const { POST } = await loadRoute()
+
+		await POST(
+			makeRequest({ email: "admin@example.com", password: "wrong" }) as never
+		)
+
+		expect(vi.mocked(console.error)).not.toHaveBeenCalled()
+	})
 })
 
 // #endregion

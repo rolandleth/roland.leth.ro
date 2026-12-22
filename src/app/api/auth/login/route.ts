@@ -121,7 +121,17 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
 	if (ratelimit) {
 		try {
-			const { success } = await ratelimit.limit(key)
+			const { success, reason } = await ratelimit.limit(key)
+
+			if (reason === "timeout") {
+				// Upstash's client answers a slow Redis with a success, so without
+				// this line rate limiting would be off with no trace. The request
+				// goes through, for the same reason as in the catch below.
+				// eslint-disable-next-line no-console
+				console.error("[api:auth:login] rate limit timed out, failing open", {
+					key,
+				})
+			}
 
 			if (!success) {
 				// Routine adversarial signal — a botnet hitting the limiter is

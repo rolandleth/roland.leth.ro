@@ -31,9 +31,12 @@ const envSchema = z.object({
 	// Even-length hex only: `Buffer.from(odd, "hex")` silently drops the last
 	// nibble, which would let `verifyCredentials` compare bcrypt against a
 	// truncated hash. Empty string is still allowed so the `nonEmpty` path can
-	// produce a "not set" error instead of a Zod regex failure.
+	// produce a "not set" error instead of a Zod regex failure. Trimmed before the
+	// check: `nonEmpty` trims every other value on read, but a newline pasted
+	// after this one would fail the regex first and take every accessor down.
 	ADMIN_HASH_PASSWORD: z
 		.string()
+		.trim()
 		.regex(/^([0-9a-f]{2})*$/i, "must be even-length hex")
 		.optional(),
 	CRON_SECRET: z.string().optional(),

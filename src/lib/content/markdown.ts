@@ -266,14 +266,34 @@ export function extractDefinitions(markdown: string): string {
 	return sources.join("\n\n")
 }
 
-// Block-level node types whose text content should be separated by whitespace
-// when multiple appear as siblings, so paragraphs don't run together after joining.
-const BLOCK_TYPES = new Set(["paragraph", "heading", "blockquote", "listItem"])
+// Node types whose text content should be separated by whitespace when multiple
+// appear as siblings, so paragraphs and table cells don't run together after
+// joining.
+const SEPARATED_TYPES = new Set([
+	"paragraph",
+	"heading",
+	"blockquote",
+	"listItem",
+	"tableCell",
+])
+
+const BR_TAG = /^<br\s*\/?>$/i
 
 function extractText(node: Nodes): string {
 	// Fenced code blocks produce noise in plain-text excerpts; skip them entirely.
 	if (node.type === "code") {
 		return ""
+	}
+
+	// A hard break has no text of its own, but it does separate two words.
+	if (node.type === "break") {
+		return "\n"
+	}
+
+	// Raw HTML never renders (see `markdownToHtml`), so its tags are noise here
+	// too. Inline, each tag is its own node and the text between them survives.
+	if (node.type === "html") {
+		return BR_TAG.test(node.value) ? "\n" : ""
 	}
 
 	// `image` / `imageReference` store their display text in `alt`, not `value`
@@ -290,7 +310,7 @@ function extractText(node: Nodes): string {
 	const children = "children" in node ? node.children : []
 	const text = children.map(extractText).join("")
 
-	return BLOCK_TYPES.has(node.type) ? text + "\n" : text
+	return SEPARATED_TYPES.has(node.type) ? text + "\n" : text
 }
 
 /**
