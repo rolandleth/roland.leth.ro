@@ -21,8 +21,9 @@ const sections: LegalSectionEntry[] = [
 		title: "Overview",
 		content: (
 			<p>
-				Digest is a food journal for iPhone and iPad. By downloading or using
-				Digest, you agree to these terms.{" "}
+				Digest is a food journal for iPhone and iPad. Its Apple Watch app needs
+				Digest on your iPhone. By downloading or using Digest, you agree to
+				these terms.{" "}
 				<strong>
 					Because Digest is distributed through the App Store, Apple&apos;s{" "}
 					<a
@@ -62,8 +63,9 @@ const sections: LegalSectionEntry[] = [
 		content: (
 			<>
 				<p>
-					Digest is free to download. Logging and exporting are free, and the
-					free tier shows your most recent weeks in History and in search.
+					Digest is free to download. Logging, on Apple Watch too, and exporting
+					are free, and the free tier shows your most recent weeks in History
+					and in search.
 				</p>
 				<p>
 					<strong>Digest Pro</strong> shows every week in History and in search.
@@ -147,11 +149,12 @@ const sections: LegalSectionEntry[] = [
 		content: (
 			<p>
 				Digest stores your data on your device and, when you&apos;re signed in
-				to iCloud, in your own iCloud account. It isn&apos;t sent to us; see the{" "}
-				<Link href="/privacy/digest">privacy policy</Link>. You&apos;re
-				responsible for keeping your own backups: if you lose your device and
-				your data is in neither a backup nor iCloud, we have no copy to restore
-				it from.
+				to iCloud, in your own iCloud account. What you log on Apple Watch is
+				saved once it reaches Digest on your iPhone. Your data isn&apos;t sent
+				to us; see the <Link href="/privacy/digest">privacy policy</Link>.
+				You&apos;re responsible for keeping your own backups: if you lose your
+				device and your data is in neither a backup nor iCloud, we have no copy
+				to restore it from.
 			</p>
 		),
 	},

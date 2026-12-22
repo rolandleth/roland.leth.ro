@@ -37,8 +37,8 @@ const sections: LegalSectionEntry[] = [
 					enter also syncs through your own iCloud account, to keep it in step
 					across your devices. This sync is handled by Apple and governed by{" "}
 					<AppleLegalLink />. We have no access to this data, and it only leaves
-					your device through Apple&apos;s iCloud sync. Your settings don&apos;t
-					sync.
+					your device through Apple&apos;s iCloud sync or in a device backup, as
+					described below. Your settings don&apos;t sync.
 				</p>
 				<p>
 					Reckon has no sync switch of its own: it follows each device&apos;s

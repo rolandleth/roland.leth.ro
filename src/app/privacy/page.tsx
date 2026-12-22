@@ -26,18 +26,21 @@ const sections: LegalSectionEntry[] = [
 					browser, operating system, and device type.
 				</p>
 				<p>
-					We do not ask you for personal details. There are no accounts, no
-					comments, and no forms, so we hold no name, address, phone number, or
-					email address for you. The admin login limits repeated failed attempts
-					using a short code derived from the incoming IP address, and stores
-					the code rather than the address.
+					We do not ask you for personal details. There are no accounts and no
+					comments, so we hold no name, address, phone number, or email address
+					for you. If you search the blog, the words you search for are part of
+					the page&apos;s address, so they reach our server and can appear in
+					Vercel&apos;s request logs.
 				</p>
 				<p>
 					This site uses{" "}
-					<a href="https://vercel.com/docs/analytics">Vercel Analytics</a>,
-					which is cookie-free and does not track individuals. It collects only
-					aggregated, anonymous data such as page views and general geographic
-					region.
+					<a href="https://vercel.com/docs/analytics">Vercel Analytics</a> and{" "}
+					<a href="https://vercel.com/docs/speed-insights">
+						Vercel Speed Insights
+					</a>
+					, which are cookie-free and do not track individuals. They collect
+					only aggregated, anonymous data such as page views, general geographic
+					region, and how fast pages load.
 				</p>
 				<p>
 					We do not knowingly contact or collect personal information from
