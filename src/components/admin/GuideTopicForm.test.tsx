@@ -35,6 +35,34 @@ beforeEach(() => {
 	mockRouter()
 })
 
+// #region Delete
+
+describe("GuideTopicForm — delete", () => {
+	it("says on the page why a topic with guides can't be deleted", () => {
+		render(
+			<GuideTopicForm initialData={initialData} projects={[]} guideCount={2} />
+		)
+		const button = screen.getByRole("button", { name: "Delete" })
+
+		expect(button).toBeDisabled()
+		expect(button).toHaveAccessibleDescription(
+			"Move or delete this topic's guides first."
+		)
+		expect(
+			screen.getByText("Move or delete this topic's guides first.")
+		).toBeVisible()
+	})
+
+	it("gives no reason when the topic can be deleted", () => {
+		render(<GuideTopicForm initialData={initialData} projects={[]} />)
+
+		expect(screen.getByRole("button", { name: "Delete" })).toBeEnabled()
+		expect(screen.queryByText(/move or delete/i)).not.toBeInTheDocument()
+	})
+})
+
+// #endregion
+
 // #region Unsaved changes
 
 describe("GuideTopicForm — unsaved changes", () => {

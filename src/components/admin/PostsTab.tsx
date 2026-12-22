@@ -83,6 +83,7 @@ export default async function PostsTab({ query, page }: Props) {
 							<Link
 								href={`/admin/posts/${post.id}/edit`}
 								prefetch={false}
+								aria-label={`Edit ${post.title}`}
 								className="text-secondary hover:text-primary text-xs transition-colors"
 							>
 								Edit

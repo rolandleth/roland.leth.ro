@@ -61,7 +61,11 @@ export default function PlatformPicker({ bucket, tags, onChange }: Props) {
 				<span className="text-secondary w-24 shrink-0 text-xs font-medium">
 					Bucket
 				</span>
-				<div className="flex flex-wrap gap-1.5">
+				<div
+					role="group"
+					aria-label="Bucket"
+					className="flex flex-wrap gap-1.5"
+				>
 					{ALL_BUCKETS.map((b) => {
 						const isSelected = b === bucket
 
@@ -69,6 +73,7 @@ export default function PlatformPicker({ bucket, tags, onChange }: Props) {
 							<button
 								key={b}
 								type="button"
+								aria-pressed={isSelected}
 								onClick={() => selectBucket(b)}
 								className={[
 									"rounded-full border px-3 py-1 text-sm transition-colors",
@@ -88,7 +93,7 @@ export default function PlatformPicker({ bucket, tags, onChange }: Props) {
 				<span className="text-secondary w-24 shrink-0 pt-1.5 text-xs font-medium">
 					Tags
 				</span>
-				<div className="flex flex-wrap gap-1.5">
+				<div role="group" aria-label="Tags" className="flex flex-wrap gap-1.5">
 					{bucket == null ? (
 						<span className="text-secondary pt-1.5 text-xs italic">
 							Pick a bucket to see tags.
@@ -101,6 +106,7 @@ export default function PlatformPicker({ bucket, tags, onChange }: Props) {
 								<button
 									key={tag}
 									type="button"
+									aria-pressed={isSelected}
 									onClick={() => toggleTag(tag)}
 									className={[
 										"rounded-full border px-3 py-1 text-sm transition-colors",

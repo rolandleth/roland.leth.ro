@@ -47,6 +47,23 @@ beforeEach(() => {
 	vi.mocked(currentDatetimeString).mockReturnValue("2026-05-17-1200")
 })
 
+describe("PostsTab rows", () => {
+	it("names the post in its Edit link", async () => {
+		vi.mocked(listPostsForAdmin).mockResolvedValue({
+			posts: [fakePost({ id: 7, title: "My post" })],
+			totalCount: 1,
+			totalPages: 1,
+		})
+
+		render(await PostsTab({ query: "", page: 1 }))
+
+		expect(screen.getByRole("link", { name: "Edit My post" })).toHaveAttribute(
+			"href",
+			"/admin/posts/7/edit"
+		)
+	})
+})
+
 describe("PostsTab scheduled marker", () => {
 	it("shows `Scheduled` for a published post with a future datetime", async () => {
 		vi.mocked(listPostsForAdmin).mockResolvedValue({

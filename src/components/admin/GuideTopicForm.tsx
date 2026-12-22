@@ -45,6 +45,8 @@ interface FormState {
 	published: boolean
 }
 
+const DELETE_REASON_ID = "topic-delete-reason"
+
 export default function GuideTopicForm({
 	initialData,
 	projects,
@@ -195,19 +197,26 @@ export default function GuideTopicForm({
 				</button>
 
 				{isEditing && (
-					<button
-						type="button"
-						onClick={remove}
-						disabled={isSubmitting || guideCount > 0}
-						title={
-							guideCount > 0
-								? "Move or delete this topic's guides first."
-								: undefined
-						}
-						className="admin-delete-btn"
-					>
-						Delete
-					</button>
+					<div className="flex items-center gap-3">
+						{guideCount > 0 && (
+							<p
+								id={DELETE_REASON_ID}
+								className="text-secondary text-right text-xs"
+							>
+								Move or delete this topic&apos;s guides first.
+							</p>
+						)}
+
+						<button
+							type="button"
+							onClick={remove}
+							disabled={isSubmitting || guideCount > 0}
+							aria-describedby={guideCount > 0 ? DELETE_REASON_ID : undefined}
+							className="admin-delete-btn"
+						>
+							Delete
+						</button>
+					</div>
 				)}
 			</div>
 		</AdminForm>

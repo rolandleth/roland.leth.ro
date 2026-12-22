@@ -111,6 +111,33 @@ describe("PlatformPicker — rendering", () => {
 
 // #region bucket interactions
 
+describe("PlatformPicker — selected state", () => {
+	it("marks the chosen bucket and tags as pressed, and only those", () => {
+		render(
+			<PlatformPicker
+				bucket={PlatformBucket.iOS}
+				tags={[PlatformTag.iPad]}
+				onChange={vi.fn()}
+			/>
+		)
+		const pressed = screen
+			.getAllByRole("button", { pressed: true })
+			.map((button) => button.textContent)
+
+		expect(pressed).toEqual(["iOS", "iPad"])
+		expect(
+			screen.getAllByRole("button", { pressed: false }).length
+		).toBeGreaterThan(0)
+	})
+
+	it("names the two groups", () => {
+		render(<PlatformPicker bucket={null} tags={[]} onChange={vi.fn()} />)
+
+		expect(screen.getByRole("group", { name: "Bucket" })).toBeInTheDocument()
+		expect(screen.getByRole("group", { name: "Tags" })).toBeInTheDocument()
+	})
+})
+
 describe("PlatformPicker — bucket interactions", () => {
 	it("emits { bucket, tags: [] } when clicking a bucket with no prior selection", async () => {
 		const onChange = vi.fn()
