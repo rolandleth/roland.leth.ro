@@ -1637,7 +1637,7 @@ describe("projectCreateSchema — product-page fields", () => {
 				.success
 		).toBe(false)
 		expect(
-			projectCreateSchema.safeParse({ ...base, storeNote: "x".repeat(121) })
+			projectCreateSchema.safeParse({ ...base, storeNote: "x".repeat(141) })
 				.success
 		).toBe(false)
 		expect(
@@ -1761,7 +1761,7 @@ describe("projectCreateSchema — product-page fields", () => {
 		["heroEyebrow", 80],
 		["heroHeadline", 80],
 		["heroImageAlt", 300],
-		["storeNote", 120],
+		["storeNote", 140],
 		["closingHeadline", 80],
 		["closingBody", 200],
 		["disclaimer", 300],

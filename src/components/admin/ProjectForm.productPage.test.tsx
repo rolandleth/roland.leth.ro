@@ -195,7 +195,7 @@ describe("ProjectForm — product page group", () => {
 		["Hero eyebrow", 80],
 		["Hero headline", 80],
 		["Hero image alt text", 300],
-		["Store button note", 120],
+		["Store button note", 140],
 		["Closing headline", 80],
 		["Closing text", 200],
 		["Disclaimer", 300],

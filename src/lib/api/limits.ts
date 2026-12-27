@@ -23,7 +23,7 @@ export const PRODUCT_PAGE_TEXT_LIMITS = {
 	heroEyebrow: 80,
 	heroHeadline: 80,
 	heroImageAlt: IMAGE_TEXT_MAX_CHARS,
-	storeNote: 120,
+	storeNote: 140,
 	closingHeadline: 80,
 	closingBody: 200,
 	disclaimer: 300,
