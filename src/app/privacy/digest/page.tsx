@@ -1,3 +1,4 @@
+import AgeRangeRequest from "@/components/privacy/AgeRangeRequest"
 import AppleLegalLink from "@/components/privacy/AppleLegalLink"
 import { relatedDigestLegalLinks } from "@/components/privacy/digestLegalLinks"
 import ICloudDeletionSteps from "@/components/privacy/ICloudDeletionSteps"
@@ -106,6 +107,10 @@ const sections: LegalSectionEntry[] = [
 				them.
 			</p>
 		),
+	},
+	{
+		title: "Age range",
+		content: <AgeRangeRequest appName="Digest" />,
 	},
 	{
 		title: "Exporting your data",

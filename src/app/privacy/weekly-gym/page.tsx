@@ -1,3 +1,4 @@
+import AgeRangeRequest from "@/components/privacy/AgeRangeRequest"
 import AppleLegalLink from "@/components/privacy/AppleLegalLink"
 import ICloudDeletionSteps from "@/components/privacy/ICloudDeletionSteps"
 import LegalPageLayout, {
@@ -45,8 +46,9 @@ const sections: LegalSectionEntry[] = [
 					are your settings, such as units and theme. If you&apos;re signed in
 					to iCloud and iCloud is on for Weekly Gym, all of it also syncs
 					through your own iCloud account and is stored there, to keep it in
-					step across your devices. The app icon you pick stays on each device,
-					where iOS keeps it. This sync is handled by Apple and governed by{" "}
+					step across your devices. Two settings don&apos;t sync and stay on
+					each device: the app icon you pick, which iOS keeps, and your
+					reminders. This sync is handled by Apple and governed by{" "}
 					<AppleLegalLink />. We have no access to any of it.
 				</p>
 				<p>
@@ -74,9 +76,10 @@ const sections: LegalSectionEntry[] = [
 					Weekly Gym contains no analytics, telemetry, advertising or
 					third-party tracking. There&apos;s no server of ours behind it. Apart
 					from iCloud sync, what Weekly Gym on your iPhone and on your Apple
-					Watch send each other, the rating prompt, and the App Store purchases
-					and checks for Weekly Gym Pro, all handled by Apple, the app makes no
-					network requests of its own. We never receive your data.
+					Watch send each other, the age range request, the rating prompt, and
+					the App Store purchases and checks for Weekly Gym Pro, all handled by
+					Apple, the app makes no network requests of its own. We never receive
+					your data.
 				</p>
 				<p>
 					If you back up your device, your Weekly Gym data may be included in
@@ -155,13 +158,32 @@ const sections: LegalSectionEntry[] = [
 		),
 	},
 	{
+		title: "Reminders",
+		content: (
+			<p>
+				If you turn on reminders in Settings, Weekly Gym prepares them on your
+				device, up to four weeks ahead, and gives them to iOS, which shows them
+				at the times you choose, on your Apple Watch too if you have one. A
+				reminder holds the name of the day, how many sets are open, and the
+				names of up to three of their exercises. The days and times you choose
+				are kept on that device and don&apos;t sync. Turning reminders off
+				removes the ones that haven&apos;t shown yet. None of this reaches us.
+			</p>
+		),
+	},
+	{
 		title: "Permissions",
 		content: (
 			<p>
-				Weekly Gym doesn&apos;t ask for access to Apple Health, notifications,
-				your location, your contacts or your camera.
+				Weekly Gym asks to send you notifications only if you turn on reminders.
+				It doesn&apos;t ask for access to Apple Health, your location, your
+				contacts or your camera.
 			</p>
 		),
+	},
+	{
+		title: "Age range",
+		content: <AgeRangeRequest appName="Weekly Gym" />,
 	},
 	{
 		title: "Exporting your logged sets",

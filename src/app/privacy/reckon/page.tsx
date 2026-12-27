@@ -1,3 +1,4 @@
+import AgeRangeRequest from "@/components/privacy/AgeRangeRequest"
 import AppleLegalLink from "@/components/privacy/AppleLegalLink"
 import ICloudDeletionSteps from "@/components/privacy/ICloudDeletionSteps"
 import LegalPageLayout, {
@@ -60,6 +61,10 @@ const sections: LegalSectionEntry[] = [
 				</p>
 			</>
 		),
+	},
+	{
+		title: "Age range",
+		content: <AgeRangeRequest appName="Reckon" />,
 	},
 	{
 		title: "Purchases",

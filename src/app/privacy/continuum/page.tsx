@@ -1,3 +1,4 @@
+import AgeRangeRequest from "@/components/privacy/AgeRangeRequest"
 import AppleLegalLink from "@/components/privacy/AppleLegalLink"
 import { relatedContinuumLegalLinks } from "@/components/privacy/continuumLegalLinks"
 import LegalPageLayout, {
@@ -43,6 +44,10 @@ const sections: LegalSectionEntry[] = [
 				</p>
 			</>
 		),
+	},
+	{
+		title: "Age range",
+		content: <AgeRangeRequest appName="Continuum" systemName="macOS" />,
 	},
 	{
 		title: "Purchases",

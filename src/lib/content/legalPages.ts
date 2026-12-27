@@ -11,12 +11,12 @@ import type { IsoDay } from "@/lib/utils/format"
  */
 export const LEGAL_PAGE_LAST_UPDATED = {
 	"/privacy": "2026-12-22",
-	"/privacy/continuum": "2026-05-30",
+	"/privacy/continuum": "2026-12-25",
 	"/privacy/continuum/dpia": "2026-06-08",
 	"/privacy/continuum/responsible-use": "2026-06-10",
-	"/privacy/digest": "2026-11-17",
-	"/privacy/reckon": "2026-12-22",
-	"/privacy/weekly-gym": "2026-12-17",
+	"/privacy/digest": "2026-12-25",
+	"/privacy/reckon": "2026-12-25",
+	"/privacy/weekly-gym": "2026-12-25",
 	"/terms/continuum": "2026-10-29",
 	"/terms/digest": "2026-12-22",
 	"/terms/weekly-gym": "2026-12-22",

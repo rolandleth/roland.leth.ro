@@ -139,6 +139,27 @@ describe("Weekly Gym privacy page", () => {
 		)
 	})
 
+	// Reminders are local notifications, set on each device from its own settings;
+	// the page used to say that Weekly Gym never asks for notifications.
+	it("says what a reminder holds, where it lives and when permission is asked", () => {
+		const { container } = render(<WeeklyGymPrivacyPage />)
+		const text = (container.textContent ?? "").replace(/\s+/g, " ")
+
+		expect(text).toContain(
+			"asks to send you notifications only if you turn on reminders"
+		)
+		expect(text).toContain(
+			"A reminder holds the name of the day, how many sets are open, and the names of up to three of their exercises."
+		)
+		expect(text).toContain("are kept on that device and don't sync")
+		expect(text).toContain(
+			"prepares them on your device, up to four weeks ahead"
+		)
+		expect(text).toContain(
+			"Turning reminders off removes the ones that haven't shown yet."
+		)
+	})
+
 	// A note is one row per exercise in the synced store, and a cleared note
 	// keeps an empty row (`ExerciseNote`), so the page names the notes among what
 	// syncs and says what clearing one leaves.
